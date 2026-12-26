@@ -103,7 +103,7 @@ export class Weapon{
         const s=1.43/L;   // divided by the group's 0.28 scale -> ~0.45 m long on screen
         m.scale.setScalar(s);
         m.position.copy(ctr).multiplyScalar(-s).add(new V3(-0.196,0.286,-0.071));
-        m.rotation.set(0.02,Math.PI+0.10,0.0);
+        m.rotation.set(0.02,0.10,0.0);
         m.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.renderOrder=10; if(o.material) o.material.envMapIntensity=1.2; } });
         this.model.children.slice().forEach(c=>{ if(c!==m) c.visible=false; });
         this.model.add(m); this.real=m; window.__weaponReal=true;

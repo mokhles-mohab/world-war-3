@@ -14,6 +14,30 @@ function glowTexture(){
   g.fillStyle=grd; g.fillRect(0,0,64,64);
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
 }
+function flashTexture(){
+  const S=128, c=document.createElement('canvas'); c.width=c.height=S;
+  const g=c.getContext('2d'), h=S/2;
+  // soft hot core
+  const grd=g.createRadialGradient(h,h,0,h,h,h*0.55);
+  grd.addColorStop(0,'rgba(255,255,255,1)');
+  grd.addColorStop(.22,'rgba(255,244,214,.98)');
+  grd.addColorStop(.5,'rgba(255,186,90,.55)');
+  grd.addColorStop(1,'rgba(255,120,20,0)');
+  g.fillStyle=grd; g.beginPath(); g.arc(h,h,h*0.55,0,6.2832); g.fill();
+  // irregular spikes, the thing that makes it read as burning gas rather than a ball
+  g.globalCompositeOperation='lighter';
+  for(let i=0;i<7;i++){
+    const a=(i/7)*6.2832+rand(-0.25,0.25), len=h*rand(0.55,1.0), w=h*rand(0.06,0.14);
+    const gx=Math.cos(a), gy=Math.sin(a);
+    const lg=g.createLinearGradient(h,h,h+gx*len,h+gy*len);
+    lg.addColorStop(0,'rgba(255,240,200,.95)');
+    lg.addColorStop(.55,'rgba(255,170,60,.45)');
+    lg.addColorStop(1,'rgba(255,110,0,0)');
+    g.fillStyle=lg; g.beginPath();
+    g.moveTo(h-gy*w,h+gx*w); g.lineTo(h+gx*len,h+gy*len); g.lineTo(h+gy*w,h-gx*w); g.closePath(); g.fill();
+  }
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
 function holeTexture(){
   const c=document.createElement('canvas'); c.width=c.height=64;
   const g=c.getContext('2d');
@@ -49,12 +73,12 @@ function smokeTexture(){
 export class FX{
   constructor(scene){
     this.scene=scene;
-    this.glowTex=glowTexture(); this.holeTex=holeTexture(); this.bloodTex=bloodTexture(); this.smokeTex=smokeTexture();
+    this.glowTex=glowTexture(); this.flashTex=flashTexture(); this.holeTex=holeTexture(); this.bloodTex=bloodTexture(); this.smokeTex=smokeTexture();
     this.tracers=[]; this.parts=[]; this.casings=[]; this.decals=[]; this.flashes=[];
     this.maxDecals=60;
 
     // muzzle flash sprite
-    const mat=new THREE.SpriteMaterial({map:this.glowTex,color:0xffd08a,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+    const mat=new THREE.SpriteMaterial({map:this.flashTex,color:0xffe0a8,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
     this.muzzle=new THREE.Sprite(mat); this.muzzle.scale.set(0.16,0.16,1); this.muzzle.visible=false;
     scene.add(this.muzzle);
     this.muzzleLight=new THREE.PointLight(0xffb060,0,7,2); scene.add(this.muzzleLight);
@@ -66,9 +90,9 @@ export class FX{
   flashAt(pos,scale=1){
     this.muzzle.position.copy(pos); this.muzzle.visible=true;
     this.muzzle.material.rotation=rand(0,6.28);
-    this.muzzle.scale.setScalar(rand(.085,.13)*scale);
-    this.muzzle.userData.t=0.055;
-    this.muzzleLight.position.copy(pos); this.muzzleLight.intensity=2.0*scale;
+    this.muzzle.scale.set(rand(.13,.19)*scale,rand(.10,.15)*scale,1);
+    this.muzzle.userData.t=0.045;
+    this.muzzleLight.position.copy(pos); this.muzzleLight.intensity=2.6*scale;
   }
 
   tracer(from,to,color=0xffd9a0){
