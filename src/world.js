@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, deinterleaveGeometry } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, clamp, lerp, rand, randInt, pick, mulberry32 } from './util.js';
 import { Q } from './assets.js';
 
@@ -238,9 +238,11 @@ function prepModel(gltfScene){
     const mat=o.material;
     if(!byMat.has(mat)) byMat.set(mat,[]);
     let g=o.geometry.clone();
+    try{ deinterleaveGeometry(g); }catch(e){}
     g.applyMatrix4(o.matrixWorld);
     for(const k of Object.keys(g.attributes)) if(!['position','normal','uv'].includes(k)) g.deleteAttribute(k);
-    if(g.index) g=g.toNonIndexed();
+    if(!g.index){ const n=g.attributes.position.count; const idx=new Uint32Array(n); for(let i=0;i<n;i++) idx[i]=i; g.setIndex(new THREE.BufferAttribute(idx,1)); }
+    else if(!(g.index.array instanceof Uint32Array)){ g.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.array),1)); }
     if(!g.attributes.normal) g.computeVertexNormals();
     if(!g.attributes.uv){ g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2)); }
     byMat.get(mat).push(g);
@@ -313,28 +315,26 @@ export function buildWorld(scene,assets,opts={}){
     {x:-18,z:34,w:7,d:6,h:2.8,rot:1.4,kind:'house'}
   ];
   // ---------------- terrain
-  const SIZE=330, SEG=210;
+  const SIZE=330, SEG=170;
   const geo=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++){ pos.setY(i,heightAt(pos.getX(i),pos.getZ(i))); }
+  geo.computeVertexNormals();
+  const nrm=geo.attributes.normal;
   const colors=new Float32Array(pos.count*3);
   const cGrass=new THREE.Color(0x6b7449), cDry=new THREE.Color(0x7d7350), cDirt=new THREE.Color(0x574632), cRock=new THREE.Color(0x6a655c);
+  const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), z=pos.getZ(i);
-    const y=heightAt(x,z);
-    pos.setY(i,y);
-    const n=normalAt(x,z);
-    const slope=1-n.y;
-    const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+    const slope=1-nrm.getY(i);
     let roadBand=sm(1-Math.abs(z)/6.0)*0.9;
     for(const L of layout){
       const dx=Math.abs(x-L.x), z0=Math.min(0,L.z), z1=Math.max(0,L.z);
       const dz=z<z0?z0-z:(z>z1?z-z1:0);
-      const d=Math.hypot(dx,dz);
-      const m=sm(1-d/3.6);
-      roadBand=Math.max(roadBand,m*0.85);
+      roadBand=Math.max(roadBand,sm(1-Math.hypot(dx,dz)/3.6)*0.85);
     }
-    const macro=fbm(x*0.012+31,z*0.012-17,3)*0.5+0.5;
+    const macro=fbm(x*0.012+31,z*0.012-17,2)*0.5+0.5;
     const dirtMix=clamp(slope*2.6+roadBand*0.85+macro*0.12,0,0.92);
     const c=cGrass.clone().lerp(cDry,clamp(macro*0.55+0.3,0,1)).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.3)*2.2,0,1));
     c.multiplyScalar(0.95+macro*0.08);

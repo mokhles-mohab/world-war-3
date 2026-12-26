@@ -28,7 +28,7 @@ function loadTex(url,{srgb=true,repeat=1,aniso=4}={}){
 function loadHDR(url){ return new Promise((res,rej)=>rgbeLoader.load(url,t=>res(t),undefined,rej)); }
 
 export const MODELS=[
-  'quiver_tree_01','island_tree_01','island_tree_02','tree_small_02','fir_sapling',
+  'quiver_tree_01','island_tree_02',
   'dead_tree_trunk','tree_stump_01','shrub_01','fern_02','nettle_plant','grass_medium_01',
   'boulder_01','rock_09','Barrel_01','barrel_03','ammo_box','metal_jerrycan','old_military_crate',
   'wooden_crate_01','covered_car','old_tyre','cement_bag','trashbag','street_lamp_01',
