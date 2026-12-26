@@ -73,9 +73,9 @@ function statsOverlay(){
   el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99998;font:600 13px/1.55 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#eaf4ff;background:rgba(8,12,16,.80);border:1px solid rgba(120,200,255,.35);border-radius:12px;padding:9px 12px;direction:rtl;text-align:right;pointer-events:none;display:none;text-shadow:0 1px 2px #000;min-width:132px';
   document.body.appendChild(el);
   const qName={high:'عالية',mid:'متوسطة',low:'منخفضة'}[window.__quality]||'—';
-  const mm={}; (window.__M||[]).forEach(pair=>{ mm[pair[0]]=pair[1]; });
   const secs=v=>(v==null?'—':(v/1000).toFixed(1)+' ث');
   const paint=()=>{
+    const mm={}; (window.__M||[]).forEach(pair=>{ mm[pair[0]]=pair[1]; });   // marks arrive after this overlay is built
     el.textContent=[
       'القائمة: '+secs(mm.menu),
       'أول إطار: '+secs(mm.frame1),
