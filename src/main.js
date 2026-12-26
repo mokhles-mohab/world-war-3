@@ -1,0 +1,402 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { loadAll, Q, QUALITY } from './assets.js';
+import { buildWorld, heightAt } from './world.js';
+import { Weapon } from './weapon.js';
+import { FX } from './fx.js';
+import { EnemyManager } from './enemies.js';
+import { Audio } from './audio.js';
+import { HUD } from './hud.js';
+import { clamp, damp, rand, ar } from './util.js';
+
+const V3=THREE.Vector3;
+const $=id=>document.getElementById(id);
+
+const state={
+  mode:'loading', // loading|menu|playing|dead
+  hp:100, armor:50, kills:0, wave:1, score:0, waveActive:false,
+  bot:false, ads:false, firing:false, paused:false
+};
+
+let renderer,scene,camera,composer,bloomPass,clock;
+let world,weapon,fx,enemies,audio,hud;
+let assets;
+let raycaster=new THREE.Raycaster();
+let camYaw=0,camPitch=0;
+let moveInput=new THREE.Vector2();
+let keys={};
+let lastLook=new THREE.Vector2();
+let bobT=0, stepT=0;
+let fpsAcc=0,fpsFrames=0,fpsTimer=0;
+
+// ---------------------------------------------------------------- boot
+async function boot(){
+  hud=new HUD();
+  const canvas=$('gl');
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Q.pixelRatio);
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=Q.shadows;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.05;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.04,600);
+  camera.rotation.order='YXZ';
+  scene.add(camera);
+  clock=new THREE.Clock();
+
+  assets=await loadAll(p=>{ const f=$('load-fill'); if(f) f.style.width=Math.round(p*100)+'%'; });
+
+  world=buildWorld(scene,assets,{renderer});
+  fx=new FX(scene);
+  enemies=new EnemyManager(scene,world);
+  if(assets.models.soldier) enemies.setModel(assets.models.soldier);
+  weapon=new Weapon(camera,assets.tex);
+  audio=new Audio();
+
+  // post
+  composer=new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene,camera));
+  bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.42,0.55,0.86);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+
+  camera.position.copy(world.playerStart);
+  bindUI();
+  addEventListener('resize',onResize);
+  state.mode='menu';
+  hud.show('start');
+  const qs=new URLSearchParams(location.search);
+  if(qs.has('bot')){ state.bot=true; hud.bot(true); }
+  if(qs.has('auto')){ setTimeout(()=>startGame(),400); }
+  const best=localStorage.getItem('ww3.best');
+  if(best) $('start-best').textContent='أفضل نتيجة: '+ar(best);
+  animate();
+}
+
+function onResize(){
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+  bloomPass.setSize(innerWidth,innerHeight);
+}
+
+// ---------------------------------------------------------------- UI
+function bindUI(){
+  $('btn-play').onclick=()=>{ startGame(); };
+  $('btn-settings').onclick=()=>$('settings').classList.remove('hidden');
+  $('btn-howto').onclick=()=>$('howto').classList.remove('hidden');
+  $('btn-close-settings').onclick=()=>$('settings').classList.add('hidden');
+  $('btn-close-howto').onclick=()=>$('howto').classList.add('hidden');
+  $('btn-again').onclick=()=>{ $('result').classList.add('hidden'); startGame(); };
+  $('btn-menu').onclick=()=>{ $('result').classList.add('hidden'); state.mode='menu'; hud.show('start'); };
+  $('opt-quality').onchange=e=>{ applyQuality(e.target.value); };
+  $('opt-sens').oninput=e=>{ settings.sens=parseFloat(e.target.value); };
+  $('opt-vol').oninput=e=>{ settings.vol=parseFloat(e.target.value); audio.setVolume(settings.vol); };
+  $('bot-btn').onclick=()=>{ state.bot=!state.bot; hud.bot(state.bot); };
+  $('btn-pause').onclick=()=>{ state.paused=!state.paused; if(state.paused){ $('settings').classList.remove('hidden'); } };
+  $('btn-fire').addEventListener('pointerdown',e=>{ e.preventDefault(); state.firing=true; });
+  $('btn-fire').addEventListener('pointerup',e=>{ e.preventDefault(); state.firing=false; });
+  $('btn-fire').addEventListener('pointercancel',()=>{ state.firing=false; });
+  $('btn-ads').addEventListener('pointerdown',e=>{ e.preventDefault(); state.ads=!state.ads; });
+  $('btn-reload').addEventListener('pointerdown',e=>{ e.preventDefault(); doReload(); });
+  $('btn-jump').addEventListener('pointerdown',e=>{ e.preventDefault(); jump(); });
+  bindControls();
+}
+
+const settings={sens:1,vol:0.8};
+
+function applyQuality(q){
+  Object.assign(Q,QUALITY[q]);
+  renderer.setPixelRatio(Q.pixelRatio);
+  renderer.shadowMap.enabled=Q.shadows;
+  scene.traverse(o=>{ if(o.isLight&&o.shadow) o.castShadow=Q.shadows; });
+  bloomPass.enabled=Q.bloom;
+  localStorage.setItem('ww3.quality',q);
+}
+
+function startGame(){
+  audio.init(); audio.resume();
+  state.mode='playing'; state.hp=100; state.armor=50; state.kills=0; state.wave=1; state.score=0;
+  enemies.clear();
+  hud.hideScreens(); hud.health(state.hp); hud.armor(state.armor); hud.wave(1); hud.bot(state.bot);
+  weapon.mag=30; weapon.reserve=210; weapon.reloading=false;
+  camera.position.copy(world.playerStart); camYaw=0; camPitch=0;
+  if(isTouch) $('touch').classList.remove('hidden');
+  startWave(1);
+  try{ document.body.requestPointerLock && !isTouch && document.body.requestPointerLock(); }catch(e){}
+}
+
+function startWave(n){
+  state.wave=n; state.waveActive=true;
+  hud.wave(n); audio.wave(); audio.setTension(clamp(n/8,0,1));
+  const count=3+n*2;
+  const spawns=[...world.spawns].sort(()=>Math.random()-0.5).slice(0,count);
+  for(const s of spawns){
+    const p=s.clone();
+    // keep spawns away from the player
+    if(p.distanceTo(camera.position)<32){ p.x*=-1; p.z*=-1; }
+    enemies.spawn(p,{wave:n});
+  }
+  hud.enemies(enemies.aliveCount);
+  hud.float('الموجة '+ar(n));
+}
+
+// ---------------------------------------------------------------- controls
+const isTouch=matchMedia('(pointer: coarse)').matches;
+let stick={active:false,id:null,cx:0,cy:0,x:0,y:0};
+let lookTouch={id:null,x:0,y:0};
+
+function bindControls(){
+  addEventListener('keydown',e=>{ keys[e.code]=true;
+    if(e.code==='KeyR') doReload();
+    if(e.code==='Space') jump();
+    if(e.code==='KeyB'){ state.bot=!state.bot; hud.bot(state.bot); }
+    if(e.code==='Escape'){ state.paused=!state.paused; }
+  });
+  addEventListener('keyup',e=>{ keys[e.code]=false; });
+
+  const canvas=renderer.domElement;
+  canvas.addEventListener('mousedown',e=>{
+    if(state.mode!=='playing') return;
+    if(!document.pointerLockElement && !isTouch){ document.body.requestPointerLock(); }
+    if(e.button===0) state.firing=true;
+    if(e.button===2) state.ads=true;
+  });
+  addEventListener('mouseup',e=>{ if(e.button===0) state.firing=false; if(e.button===2) state.ads=false; });
+  addEventListener('contextmenu',e=>e.preventDefault());
+  addEventListener('mousemove',e=>{
+    if(state.mode!=='playing'||!document.pointerLockElement) return;
+    onLook(e.movementX*0.0022*settings.sens, e.movementY*0.0022*settings.sens);
+  });
+
+  // touch look (right half)
+  const hudEl=$('hud');
+  hudEl.addEventListener('touchstart',e=>{
+    for(const t of e.changedTouches){
+      if(t.target.closest('#stick-zone,#touch-btns,#bot-btn')) continue;
+      if(t.clientX>innerWidth*0.42){ lookTouch.id=t.identifier; lookTouch.x=t.clientX; lookTouch.y=t.clientY; }
+    }
+  },{passive:true});
+  hudEl.addEventListener('touchmove',e=>{
+    for(const t of e.changedTouches){
+      if(t.identifier===lookTouch.id){
+        const dx=(t.clientX-lookTouch.x)/innerWidth, dy=(t.clientY-lookTouch.y)/innerHeight;
+        onLook(dx*2.6*settings.sens,dy*2.6*settings.sens);
+        lookTouch.x=t.clientX; lookTouch.y=t.clientY;
+      }
+    }
+  },{passive:true});
+  hudEl.addEventListener('touchend',e=>{
+    for(const t of e.changedTouches){ if(t.identifier===lookTouch.id) lookTouch.id=null; }
+  },{passive:true});
+
+  // joystick
+  const zone=$('stick-zone'), base=$('stick-base'), knob=$('stick-knob');
+  const startStick=(t)=>{
+    stick.active=true; stick.id=t.identifier;
+    const r=base.getBoundingClientRect();
+    stick.cx=r.left+r.width/2; stick.cy=r.top+r.height/2;
+    base.classList.add('active');
+    moveStick(t);
+  };
+  const moveStick=(t)=>{
+    const dx=t.clientX-stick.cx, dy=t.clientY-stick.cy;
+    const max=44; const d=Math.hypot(dx,dy);
+    const k=d>max?max/d:1;
+    stick.x=dx*k; stick.y=dy*k;
+    knob.style.transform=`translate(${stick.x}px,${stick.y}px)`;
+    moveInput.set(clamp(stick.x/max,-1,1),clamp(-stick.y/max,-1,1));
+  };
+  zone.addEventListener('touchstart',e=>{ e.preventDefault(); if(stick.id===null) startStick(e.changedTouches[0]); },{passive:false});
+  zone.addEventListener('touchmove',e=>{ e.preventDefault(); for(const t of e.changedTouches) if(t.identifier===stick.id) moveStick(t); },{passive:false});
+  const endStick=()=>{ stick.active=false; stick.id=null; moveInput.set(0,0); knob.style.transform='translate(0,0)'; base.classList.remove('active'); };
+  zone.addEventListener('touchend',endStick); zone.addEventListener('touchcancel',endStick);
+}
+
+function onLook(dx,dy){
+  camYaw-=dx; camPitch=clamp(camPitch-dy,-1.3,1.3);
+  lastLook.set(dx,dy);
+}
+
+let vel=new V3();
+function jump(){ if(state.mode!=='playing') return; if(camera.position.y<=heightAt(camera.position.x,camera.position.z)+1.75){ vel.y=4.6; } }
+function doReload(){ if(weapon.reload()){ audio.reload(); } }
+
+// ---------------------------------------------------------------- shooting
+const shootDir=new V3();
+function tryShoot(){
+  if(!weapon.fire()) return;
+  audio.shot('rifle');
+  weapon.getWorldPosition; // no-op
+  const origin=new V3(); camera.getWorldPosition(origin);
+  const dir=new V3(0,0,-1).applyQuaternion(camera.quaternion);
+  const spread=weapon.ads>0.5?0.002:0.011;
+  dir.x+=rand(-spread,spread); dir.y+=rand(-spread,spread); dir.normalize();
+  raycaster.set(origin,dir); raycaster.far=220;
+  const targets=[world.ground,...enemies.raycastTargets];
+  const hits=raycaster.intersectObjects(targets,true);
+  const muzzle=new V3(); weapon.model.localToWorld(muzzle.set(0,0.02,-0.8));
+  fx.flashAt(muzzle,1);
+  fx.casing(muzzle.clone().add(new V3(0.05,0,0.1)),dir);
+  if(hits.length){
+    const h=hits[0];
+    const end=h.point.clone();
+    fx.tracer(muzzle,end);
+    let enemyHit=null;
+    for(const e of enemies.list){ if(e.dead) continue; let found=false; e.root.traverse(o=>{ if(o===h.object) found=true; }); if(found){ enemyHit=e; break; } }
+    if(enemyHit){
+      const localY=h.point.y-enemyHit.root.position.y;
+      const head=localY>1.35;
+      fx.impact(h.point,h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):dir.clone().negate(),{blood:true});
+      const killed=enemies.damage(enemyHit,head?120:34,head);
+      hud.hit(killed); audio.hit();
+      if(killed){ state.kills++; audio.kill(); hud.kill('انت ✕ عدو'); hud.float(head?'هيدشوت!':'قتل'); }
+    }else{
+      fx.impact(h.point,h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):dir.clone().negate(),{});
+    }
+  }else{
+    fx.tracer(muzzle,origin.clone().addScaledVector(dir,120));
+  }
+  // recoil on view
+  camPitch=clamp(camPitch+0.012+rand(0,0.006),-1.3,1.3);
+  camYaw+=rand(-0.006,0.006);
+  if(settings.shake) addShake(0.06);
+}
+
+let shake=0;
+function addShake(v){ shake=Math.min(0.4,shake+v); }
+
+// ---------------------------------------------------------------- player
+function updatePlayer(dt){
+  const speed=keys['ShiftLeft']?6.4:4.3;
+  let mx=moveInput.x, mz=moveInput.y;
+  if(keys['KeyW']) mz-=1; if(keys['KeyS']) mz+=1;
+  if(keys['KeyA']) mx-=1; if(keys['KeyD']) mx+=1;
+  const len=Math.hypot(mx,mz);
+  if(len>1){ mx/=len; mz/=len; }
+  const moving=len>0.05;
+
+  const forward=new V3(-Math.sin(camYaw),0,-Math.cos(camYaw));
+  const right=new V3(Math.cos(camYaw),0,-Math.sin(camYaw));
+  const wish=new V3().addScaledVector(forward,-mz).addScaledVector(right,mx);
+  if(wish.lengthSq()>0) wish.normalize().multiplyScalar(speed);
+
+  vel.x=damp(vel.x,wish.x,12,dt);
+  vel.z=damp(vel.z,wish.z,12,dt);
+  vel.y-=18*dt;
+
+  camera.position.x+=vel.x*dt;
+  camera.position.z+=vel.z*dt;
+  camera.position.y+=vel.y*dt;
+
+  const gy=world.resolve(camera.position,0.36,1.7);
+  const eye=gy+1.72;
+  if(camera.position.y<eye){ camera.position.y=eye; vel.y=0; }
+
+  // head bob + footsteps
+  if(moving){
+    bobT+=dt*(speed>5?11:8);
+    stepT-=dt*(speed>5?1.5:1);
+    if(stepT<=0){ stepT=0.42; audio.step(); }
+  }
+  const bob=Math.sin(bobT)*0.018*(moving?1:0)*(1-weapon.ads*0.7);
+  const swayRoll=Math.cos(bobT*0.5)*0.004*(moving?1:0);
+
+  camera.rotation.set(camPitch+shake*rand(-1,1),camYaw+shake*rand(-1,1),swayRoll+shake*rand(-1,1));
+  shake=Math.max(0,shake-dt*1.6);
+  camera.position.y+=bob;
+
+  weapon.adsTarget=state.ads?1:0;
+  weapon.update(dt,moving?1:0,speed>5,lastLook.x*60,lastLook.y*60);
+  lastLook.set(0,0);
+  if(state.ads) hud.crosshair(true); else hud.crosshair(false);
+
+  if(state.firing) tryShoot();
+  hud.ammo(weapon.mag,weapon.reserve,weapon.reloading);
+  hud.compass(((-camYaw*180/Math.PI)%360+360)%360);
+}
+
+// ---------------------------------------------------------------- bot
+let botTarget=null;
+function updateBot(dt){
+  if(!state.bot||state.mode!=='playing') return;
+  let best=null,bd=1e9;
+  for(const e of enemies.list){ if(e.dead) continue;
+    const d=e.root.position.distanceTo(camera.position); if(d<bd){ bd=d; best=e; } }
+  botTarget=best;
+  if(!best) return;
+  const target=new V3(best.root.position.x,best.root.position.y+1.3,best.root.position.z);
+  const dir=target.clone().sub(camera.position).normalize();
+  const wantYaw=Math.atan2(-dir.x,-dir.z);
+  const wantPitch=Math.asin(clamp(dir.y,-1,1));
+  camYaw=damp(camYaw,wantYaw,6,dt);
+  camPitch=damp(camPitch,wantPitch,6,dt);
+  if(bd<60){ state.firing=true; if(weapon.mag<=0) doReload(); } else state.firing=false;
+}
+
+// ---------------------------------------------------------------- enemy hooks
+function onEnemyShoot(e,dist){
+  const muzzle=new V3(e.root.position.x,e.root.position.y+1.4,e.root.position.z);
+  const target=camera.position.clone();
+  fx.tracer(muzzle,target);
+  fx.flashAt(muzzle,0.5);
+  audio.shot('enemy');
+}
+function onHitPlayer(dmg){
+  if(state.armor>0){ const a=Math.min(state.armor,dmg*0.6); state.armor-=a; dmg-=a; }
+  state.hp-=dmg;
+  hud.flashDamage(0.7); audio.hurt(); addShake(0.12);
+  hud.health(state.hp); hud.armor(state.armor);
+  if(state.hp<=0) die();
+}
+function die(){
+  state.mode='dead';
+  audio.explosion(0);
+  state.score=state.kills*100+state.wave*50;
+  const best=parseInt(localStorage.getItem('ww3.best')||'0');
+  if(state.score>best) localStorage.setItem('ww3.best',String(state.score));
+  $('res-kills').textContent=ar(state.kills);
+  $('res-wave').textContent=ar(state.wave);
+  $('res-score').textContent=ar(state.score);
+  $('result').classList.remove('hidden'); $('hud').classList.add('hidden');
+  document.exitPointerLock && document.exitPointerLock();
+}
+
+// ---------------------------------------------------------------- loop
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(0.05,clock.getDelta());
+  if(state.mode==='playing'&&!state.paused){
+    updateBot(dt);
+    updatePlayer(dt);
+    enemies.update(dt,camera.position,onEnemyShoot,onHitPlayer);
+    fx.update(dt);
+    world.update(dt,camera.position);
+    if(enemies.aliveCount===0&&state.waveActive&&enemies.list.length===0){
+      state.waveActive=false;
+      setTimeout(()=>{ if(state.mode==='playing') startWave(state.wave+1); },2200);
+    }
+    hud.enemies(enemies.aliveCount);
+  }else if(state.mode==='menu'){
+    camYaw+=dt*0.035;
+    const r=38;
+    camera.position.set(Math.sin(camYaw)*r,heightAt(Math.sin(camYaw)*r,Math.cos(camYaw)*r)+11,Math.cos(camYaw)*r);
+    camera.lookAt(0,3,0);
+    weapon.model.visible=false;
+    fx.update(dt);
+  }
+  // fps
+  fpsTimer+=dt; fpsFrames++;
+  if(fpsTimer>0.5){ hud.fps(Math.round(fpsFrames/fpsTimer)); fpsTimer=0; fpsFrames=0; }
+
+  if(Q.bloom) composer.render(); else renderer.render(scene,camera);
+}
+
+boot().catch(e=>{ console.error(e); const n=$('load-note'); if(n) n.textContent='حصل خطأ في التحميل: '+e.message; });

@@ -3,230 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
-<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0c0e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>الحرب العالمية الثالثة</title>
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+<script>
+window.addEventListener('error',e=>{const n=document.getElementById('load-note');if(n){n.textContent='ERR: '+(e.message||'')+' @'+(e.filename||'')+':'+(e.lineno||'');n.style.color='#ff6b6b';}document.title='ERR '+(e.message||'');});
+window.addEventListener('unhandledrejection',e=>{const n=document.getElementById('load-note');if(n){n.textContent='REJ: '+(e.reason&&e.reason.message||e.reason);n.style.color='#ff6b6b';}document.title='REJ '+(e.reason&&e.reason.message||e.reason);});
+</script>
 </head>
 <body>
 <div id="app">
   <canvas id="gl"></canvas>
 
+  <!-- ============ LOADING ============ -->
+  <div id="loading" class="screen">
+    <div class="load-wrap">
+      <div class="load-title">الحرب العالمية الثالثة</div>
+      <div class="load-bar"><i id="load-fill"></i></div>
+      <div class="load-note" id="load-note">بنجهّز الميدان…</div>
+    </div>
+  </div>
+
+  <!-- ============ START ============ -->
+  <div id="start" class="screen hidden">
+    <div class="start-bg"></div>
+    <div class="start-top">
+      <div class="brand">
+        <div class="brand-kicker">٣ ضد بعض</div>
+        <h1 class="brand-title">الحرب<br>العالمية الثالثة</h1>
+        <div class="brand-sub">ميدان مفتوح · موجات · بوت ذكي</div>
+      </div>
+    </div>
+    <div class="start-bottom">
+      <button id="btn-play" class="btn-primary">ابدأ الحرب</button>
+      <div class="start-row">
+        <button id="btn-settings" class="btn-ghost">الإعدادات</button>
+        <button id="btn-howto" class="btn-ghost">إزاي تلعب</button>
+      </div>
+      <div class="start-meta"><span id="start-best">أفضل نتيجة: —</span></div>
+    </div>
+  </div>
+
   <!-- ============ HUD ============ -->
-  <div id="hud" class="hidden" aria-hidden="true">
-
-    <div id="bot-frame" class="hidden"></div>
+  <div id="hud" class="hidden">
     <div id="vignette"></div>
+    <div id="damage-flash"></div>
 
-    <!-- فوق شمال: كارت المهمة + زرار البوت -->
+    <!-- top: compass -->
+    <div id="compass"><div id="compass-strip"></div><div id="compass-mark"></div></div>
+
+    <!-- top-left: mission -->
     <div id="hud-tl">
-      <button id="bot-btn" class="btn-bot" type="button">
-        <span class="bot-ico" aria-hidden="true">🤖</span>
-        <span id="bot-btn-label">شغّل البوت</span>
-      </button>
-      <button id="quest-card" class="quest-card" type="button">
-        <span class="qc-head"><span id="qc-index">المهمة ١/٥</span></span>
-        <span id="qc-title" class="qc-title">—</span>
-        <span class="qc-bar"><i id="qc-fill"></i></span>
-        <span id="qc-prog" class="qc-prog">٠/٠</span>
-      </button>
-      <div id="bot-pill" class="hidden"><span class="dot"></span><span>البوت شغال</span></div>
+      <div id="wave-box">
+        <span class="wave-lbl">الموجة</span>
+        <span id="wave-num">١</span><span class="wave-of">/ ٨</span>
+      </div>
+      <div id="enemy-box"><span class="dot"></span><span id="enemy-left">٤ أعداء</span></div>
     </div>
 
-    <!-- فوق نص: الموجة -->
-    <div id="hud-tc">
-      <div id="wave-label">الموجة ١ / ٨</div>
-      <div id="wave-left">فاضل ٤</div>
-    </div>
-
-    <!-- فوق يمين: النقاط -->
+    <!-- top-right: bot -->
     <div id="hud-tr">
-      <div id="score-val">٠</div>
-      <div class="score-cap">النقاط</div>
-      <button id="btn-pause" class="btn-pause" type="button" aria-label="وقفة">❚❚</button>
+      <button id="bot-btn" class="pill-btn" type="button"><span class="ico">◈</span><span id="bot-lbl">شغّل البوت</span></button>
     </div>
 
-    <!-- النص: التصويب ومؤشر الإصابة -->
-    <div id="crosshair" class="hidden">
-      <i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i>
+    <!-- center crosshair -->
+    <div id="crosshair">
+      <i class="ch-t"></i><i class="ch-b"></i><i class="ch-l"></i><i class="ch-r"></i><i class="ch-dot"></i>
     </div>
-    <div id="hitmarker" class="hidden"><i></i><i></i><i></i><i></i></div>
-    <div id="announce" class="hidden"></div>
-    <div id="streak" class="hidden"></div>
-    <div id="toast-wrap"></div>
-    <div id="dmg-layer"></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="hit-float"></div>
 
-    <!-- تحت شمال: الصحة -->
+    <!-- kill feed -->
+    <div id="killfeed"></div>
+
+    <!-- bottom-left: health -->
     <div id="hud-bl">
-      <div class="hp-row"><span class="hp-cap">الصحة</span><span id="hp-num">١٠٠</span></div>
-      <div class="hp-bar"><i id="hp-fill"></i></div>
+      <div class="hp-row">
+        <span class="hp-ico">✚</span>
+        <div class="hp-bar"><i id="hp-fill"></i></div>
+        <span id="hp-num">١٠٠</span>
+      </div>
+      <div class="armor-row">
+        <span class="armor-ico">◘</span>
+        <div class="armor-bar"><i id="armor-fill"></i></div>
+        <span id="armor-num">٥٠</span>
+      </div>
     </div>
 
-    <!-- تحت يمين: السلاح والذخيرة -->
+    <!-- bottom-right: ammo -->
     <div id="hud-br">
-      <div id="wpn-name">الرشاش</div>
-      <div id="ammo-val"><b>٣٠</b><span>/</span><em>٢١٠</em></div>
+      <div class="wpn-name" id="wpn-name">M4A1</div>
+      <div class="ammo-row"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-res">210</span></div>
+      <div class="reload-hint hidden" id="reload-hint">R للتبديل</div>
     </div>
 
-    <!-- سهم المهمة على الحافة -->
-    <div id="quest-arrow" class="hidden"><span class="arr">▲</span><span id="quest-dist">٠</span></div>
-
-    <!-- تحكم اللمس -->
-    <div id="touch-ui">
-      <div id="joy-zone"><div id="joy-base" class="hidden"><div id="joy-knob"></div></div></div>
-      <div id="look-zone"></div>
-      <div id="btns">
-        <button id="btn-switch" class="tbtn small" type="button" aria-label="تبديل السلاح">⇄</button>
-        <button id="btn-reload" class="tbtn small" type="button" aria-label="تلقيم">⟳</button>
-        <button id="btn-fire" class="tbtn fire" type="button" aria-label="ضرب"></button>
-        <button id="btn-crouch" class="tbtn small crouch" type="button" aria-label="قرفصاء">⤓</button>
+    <!-- mobile controls -->
+    <div id="touch">
+      <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+      <div id="touch-btns">
+        <button id="btn-fire" class="tbtn fire" type="button"><span>ضرب</span></button>
+        <button id="btn-ads" class="tbtn" type="button"><span>تصويب</span></button>
+        <button id="btn-reload" class="tbtn" type="button"><span>تذخير</span></button>
+        <button id="btn-jump" class="tbtn" type="button"><span>نط</span></button>
       </div>
+      <button id="btn-pause" class="tbtn tiny" type="button"><span>⏸</span></button>
     </div>
   </div>
 
-  <!-- ============ شاشة البداية ============ -->
-  <section id="screen-start" class="screen">
-    <div class="bg-glow"></div>
-    <div class="start-wrap">
-      <div class="title-block">
-        <div class="tagline">منظور الشخص الأول · فردي</div>
-        <h1>الحرب العالمية الثالثة</h1>
-        <div class="subtitle">الوحدة ضد العدو. ٣ خرائط، ٨ موجات، وبوت بيلعب مكانك.</div>
-      </div>
-      <div class="start-actions">
-        <button id="btn-start" class="btn primary big" type="button">ابدأ الحرب</button>
-        <button id="btn-settings-top" class="btn ghost" type="button">الإعدادات</button>
-      </div>
-      <div class="map-mini" id="map-mini"></div>
-      <div class="ctrl-line">موبايل: شمال تحرك · يمين بص · الزرار الكبير ضرب. كمبيوتر: WASD + ماوس · كليك ضرب · ١٢٣٤ تبديل · R تلقيم.</div>
-    </div>
-  </section>
-
-  <!-- ============ اختيار الخريطة ============ -->
-  <section id="screen-maps" class="screen hidden">
-    <div class="maps-wrap">
-      <h2>اختر الخريطة</h2>
-      <div id="map-cards" class="map-cards"></div>
-      <div class="row">
-        <button id="btn-maps-back" class="btn ghost" type="button">رجوع</button>
-        <button id="btn-maps-settings" class="btn ghost" type="button">الإعدادات</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ الوقفة ============ -->
-  <section id="screen-pause" class="screen overlay hidden">
-    <div class="panel">
-      <h2>وقفة</h2>
-      <div class="panel-actions">
-        <button id="btn-resume" class="btn primary" type="button">استمر</button>
-        <button id="btn-pause-bot" class="btn" type="button">شغّل البوت</button>
-        <button id="btn-pause-quests" class="btn" type="button">المهام</button>
-        <button id="btn-pause-settings" class="btn" type="button">الإعدادات</button>
-        <button id="btn-restart" class="btn" type="button">من الأول</button>
-        <button id="btn-exit" class="btn danger" type="button">الخروج</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ المهام ============ -->
-  <section id="screen-quests" class="screen overlay hidden">
-    <div class="panel wide">
-      <h2>المهام</h2>
-      <div id="quest-list" class="quest-list"></div>
-      <div class="panel-actions">
-        <button id="btn-quests-back" class="btn primary" type="button">رجوع</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ النتيجة ============ -->
-  <section id="screen-result" class="screen overlay hidden">
-    <div class="panel wide">
-      <h2 id="res-title">خلصت</h2>
-      <p id="res-line" class="res-line"></p>
-      <div id="res-grid" class="res-grid"></div>
-      <div id="res-best" class="res-best"></div>
-      <div class="panel-actions">
-        <button id="btn-retry" class="btn primary" type="button">العب تاني</button>
-        <button id="btn-nextmap" class="btn" type="button">الخريطة الجاية</button>
-        <button id="btn-res-menu" class="btn ghost" type="button">القائمة</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ الإعدادات ============ -->
-  <section id="screen-settings" class="screen overlay hidden">
-    <div class="panel wide">
+  <!-- ============ SETTINGS ============ -->
+  <div id="settings" class="sheet hidden">
+    <div class="sheet-inner">
       <h2>الإعدادات</h2>
-      <div class="set-row">
-        <label for="set-sens">الحساسية</label>
-        <input id="set-sens" type="range" min="0.5" max="2" step="0.05" value="1">
-        <output id="set-sens-out">١.٠٠</output>
-      </div>
-      <div class="set-row">
-        <label>الجودة</label>
-        <div class="seg" id="set-quality">
-          <button data-v="auto" class="on" type="button">تلقائي</button>
-          <button data-v="high" type="button">عالي</button>
-          <button data-v="mid" type="button">متوسط</button>
-          <button data-v="low" type="button">منخفض</button>
-        </div>
-      </div>
-      <div class="set-row">
-        <label>مستوى البوت</label>
-        <div class="seg" id="set-botlevel">
-          <button data-v="easy" type="button">سهل</button>
-          <button data-v="mid" class="on" type="button">متوسط</button>
-          <button data-v="hard" type="button">صعب</button>
-        </div>
-      </div>
-      <div class="set-row">
-        <label for="set-vol">الصوت</label>
-        <input id="set-vol" type="range" min="0" max="1" step="0.05" value="0.7">
-        <output id="set-vol-out">٧٠٪</output>
-      </div>
-      <div class="set-row">
-        <label>اهتزاز</label>
-        <div class="seg" id="set-vibe">
-          <button data-v="on" class="on" type="button">مفتوح</button>
-          <button data-v="off" type="button">مقفول</button>
-        </div>
-      </div>
-      <div class="set-row">
-        <label>التحكم</label>
-        <div id="ctrl-help" class="ctrl-help">الشمال: تحرك. اليمين: بص. الزرار الكبير: ضرب. اللي فوقه: تبديل السلاح. ⟳ تلقيم. ⤓ قرفصاء.</div>
-      </div>
-      <div class="panel-actions">
-        <button id="btn-settings-back" class="btn primary" type="button">رجوع</button>
-        <button id="btn-wipe" class="btn ghost small-btn" type="button">مسح أفضل النتائج</button>
-      </div>
+      <label class="row"><span>جرافيك</span>
+        <select id="opt-quality">
+          <option value="high">عالي</option>
+          <option value="mid">متوسط</option>
+          <option value="low">خفيف</option>
+        </select>
+      </label>
+      <label class="row"><span>حساسية النظر</span><input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+      <label class="row"><span>الصوت</span><input id="opt-vol" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+      <label class="row"><span>اهتزاز الشاشة</span><input id="opt-shake" type="checkbox" checked></label>
+      <label class="row"><span>FPS</span><span id="opt-fps" class="fps-lbl">—</span></label>
+      <button id="btn-close-settings" class="btn-primary small">تم</button>
     </div>
-  </section>
-
-  <!-- تلميح الاتجاه -->
-  <div id="rotate-hint" class="hidden">
-    <span>لف الموبايل بالعرض أحسن للتصويب</span>
-    <button id="btn-rotate-ok" type="button">كمّل كده</button>
   </div>
 
-  <!-- رسالة لو الملفات اتفتحت من غير سيرفر -->
-  <div id="boot-error" class="hidden">
-    <h2>محتاج سيرفر محلي</h2>
-    <p>المتصفح بيمنع تحميل ملفات الجافاسكريبت من غير سيرفر. شغّل من فولدر اللعبة:</p>
-    <pre>python3 -m http.server 8000</pre>
-    <p>وبعدين افتح <b>http://localhost:8000</b>. أو ارفع الفولدر على GitHub Pages واشتغل من اللينك.</p>
+  <!-- ============ HOWTO ============ -->
+  <div id="howto" class="sheet hidden">
+    <div class="sheet-inner">
+      <h2>إزاي تلعب</h2>
+      <p>استخدم الجويستيك (أو WASD) للحركة، واسحب على يمين الشاشة للتصويب.</p>
+      <p>زرار <b>ضرب</b> لإطلاق النار، <b>تصويب</b> للـADS، <b>تذخير</b> لإعادة التلقيم.</p>
+      <p>كل موجة أقوى. البوت بيلعب معاك لو حبيت.</p>
+      <button id="btn-close-howto" class="btn-primary small">فهمت</button>
+    </div>
+  </div>
+
+  <!-- ============ RESULT ============ -->
+  <div id="result" class="screen hidden">
+    <div class="res-card">
+      <div class="res-kicker" id="res-kicker">انتهت الجولة</div>
+      <h2 id="res-title">لقيت مصرعك</h2>
+      <div class="res-grid">
+        <div><span id="res-kills">0</span><small>قتلات</small></div>
+        <div><span id="res-wave">1</span><small>موجة</small></div>
+        <div><span id="res-score">0</span><small>نقطة</small></div>
+      </div>
+      <button id="btn-again" class="btn-primary">تاني</button>
+      <button id="btn-menu" class="btn-ghost">القائمة</button>
+    </div>
   </div>
 </div>
-
-<script>
-  // فحص سريع: لو الصفحة اتفتحت من file:// الوحدات مش هتتحمّل
-  if (location.protocol === 'file:') {
-    document.getElementById('boot-error').classList.remove('hidden');
-    document.getElementById('screen-start').classList.add('hidden');
-  }
-</script>
-<script type="module" src="main.js"></script>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
