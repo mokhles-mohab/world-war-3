@@ -25,7 +25,9 @@ function loadTex(url,{srgb=true,repeat=1,aniso=4}={}){
     res(t);
   },undefined,rej));
 }
-function loadHDR(url){ return new Promise((res,rej)=>rgbeLoader.load(url,t=>res(t),undefined,rej)); }
+function loadHDR(url){ return new Promise((res,rej)=>texLoader.load(url,t=>{
+  t.mapping=THREE.EquirectangularReflectionMapping; t.colorSpace=THREE.SRGBColorSpace; res(t);
+},undefined,rej)); }
 
 export const MODELS=[
   'quiver_tree_01','island_tree_02',
@@ -33,8 +35,8 @@ export const MODELS=[
   'boulder_01','rock_09','Barrel_01','barrel_03','ammo_box','metal_jerrycan','old_military_crate',
   'wooden_crate_01','covered_car','old_tyre','cement_bag','trashbag','street_lamp_01',
   'metal_trash_can','utility_box_01','concrete_road_barrier','concrete_road_barrier_02',
-  'modular_chainlink_fence','modular_electricity_poles','rollershutter_door',
-  'modular_urban_apartments_facade','modular_factory_facade','soldier'
+  'modular_chainlink_fence',
+  'soldier'
 ];
 export const TEX=['ground','grass','rock','concrete','wood','paving','brick','metal','metal2','metal3'];
 
@@ -53,7 +55,7 @@ export async function loadAll(onProgress){
         .then(x=>{ (tex[t]=tex[t]||{})[k]=x; tick(); }).catch(()=>tick()));
     }
   }
-  jobs.push(loadHDR('./assets/hdri/sky.hdr').then(h=>{ tex.sky=h; tick(); }).catch(e=>{ console.warn('hdr fail',e); tick(); }));
+  jobs.push(loadHDR('./assets/hdri/sky.jpg').then(h=>{ tex.sky=h; tick(); }).catch(e=>{ console.warn('hdr fail',e); tick(); }));
   await Promise.all(jobs);
   return {models,tex};
 }

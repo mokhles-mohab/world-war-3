@@ -505,10 +505,12 @@ export function buildWorld(scene,assets,opts={}){
   }
   fenceScatter.count=fenceScatter.items.length; fenceScatter.finalize(root);
 
-  // power poles along the road
-  const poleScatter=new Scatter(prep.modular_electricity_poles,0);
-  for(let i=0;i<5;i++){ poleScatter.add(-40+i*20,6.5,1,0); }
-  poleScatter.count=poleScatter.items.length; poleScatter.finalize(root);
+  // power poles along the road (only if the model is present)
+  if(prep.modular_electricity_poles){
+    const poleScatter=new Scatter(prep.modular_electricity_poles,0);
+    for(let i=0;i<5;i++){ poleScatter.add(-40+i*20,6.5,1,0); }
+    poleScatter.count=poleScatter.items.length; poleScatter.finalize(root);
+  }
 
   // ---------------- vegetation
   const treeKinds=['quiver_tree_01','island_tree_01','island_tree_02','tree_small_02','fir_sapling'];

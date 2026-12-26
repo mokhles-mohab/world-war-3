@@ -34,12 +34,15 @@ let fpsAcc=0,fpsFrames=0,fpsTimer=0;
 
 // ---------------------------------------------------------------- boot
 async function boot(){
+  const T0=performance.now(); window.__t={};
   const qs0=new URLSearchParams(location.search);
   if(qs0.get('q')&&QUALITY[qs0.get('q')]) Object.assign(Q,QUALITY[qs0.get('q')]);
   if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
+  if(qs0.get('shot')){ window.__shotAt=parseInt(qs0.get('shot')); window.__wantShot=true; }
   hud=new HUD();
   const canvas=$('gl');
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const wantShot=new URLSearchParams(location.search).has('shot');
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:wantShot});
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.setSize(innerWidth,innerHeight);
   renderer.shadowMap.enabled=Q.shadows;
@@ -55,8 +58,10 @@ async function boot(){
   clock=new THREE.Clock();
 
   assets=await loadAll(p=>{ const f=$('load-fill'); if(f) f.style.width=Math.round(p*100)+'%'; });
+  window.__t.assets=Math.round(performance.now()-T0);
 
   world=buildWorld(scene,assets,{renderer});
+  window.__t.world=Math.round(performance.now()-T0);
   fx=new FX(scene);
   enemies=new EnemyManager(scene,world);
   if(assets.models.soldier) enemies.setModel(assets.models.soldier);
@@ -77,7 +82,7 @@ async function boot(){
     const total=Object.keys(assets.models).length;
     const ok=Object.values(assets.models).filter(Boolean).length;
     let inst=0; world.root.traverse(o=>{ if(o.isInstancedMesh) inst+=o.count; });
-    d.textContent='models '+ok+'/'+total+' inst '+inst+'\n'+(window.__errs||[]).slice(0,4).join('\n');
+    d.textContent='models '+ok+'/'+total+' inst '+inst+' t_assets='+(window.__t.assets||0)+'ms t_world='+(window.__t.world||0)+'ms t_now='+Math.round(performance.now()-T0)+'ms\n'+(window.__errs||[]).slice(0,4).join('\n');
     document.body.appendChild(d);
   }
   bindUI();
@@ -421,6 +426,14 @@ function animate(){
   if(fpsTimer>0.5){ hud.fps(Math.round(fpsFrames/fpsTimer)); fpsTimer=0; fpsFrames=0; }
 
   if(Q.bloom) composer.render(); else renderer.render(scene,camera);
+  if(window.__wantShot&&frameCount>=window.__shotAt){
+    window.__wantShot=false;
+    try{
+      const url=renderer.domElement.toDataURL('image/png');
+      const d=document.createElement('div'); d.id='shotdata'; d.textContent=url;
+      document.body.appendChild(d);
+    }catch(e){ window.__errs.push('shot fail '+e.message); }
+  }
 }
 
 boot().catch(e=>{ console.error(e); const n=$('load-note'); if(n) n.textContent='حصل خطأ في التحميل: '+e.message; });
