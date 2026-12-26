@@ -237,10 +237,12 @@ function prepModel(gltfScene){
     if(!o.isMesh) return;
     const mat=o.material;
     if(!byMat.has(mat)) byMat.set(mat,[]);
-    const g=o.geometry.clone();
+    let g=o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    // strip attributes we don't need for merging consistency
     for(const k of Object.keys(g.attributes)) if(!['position','normal','uv'].includes(k)) g.deleteAttribute(k);
+    if(g.index) g=g.toNonIndexed();
+    if(!g.attributes.normal) g.computeVertexNormals();
+    if(!g.attributes.uv){ g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2)); }
     byMat.get(mat).push(g);
   });
   for(const [mat,list] of byMat){
@@ -469,6 +471,21 @@ export function buildWorld(scene,assets,opts={}){
     ['boulder_01',-52,18],['rock_09',48,14],['boulder_01',40,-30],['rock_09',-46,-24]
   ];
   for(const [n,x,z] of spots){ addProp(n,x+rand(-.3,.3),z+rand(-.3,.3),rand(.9,1.15)); }
+  // street clutter: crates, barrels, tyres, bags, barriers along both kerbs
+  const clutter=['old_military_crate','wooden_crate_01','Barrel_01','barrel_03','old_tyre','cement_bag',
+                 'trashbag','ammo_box','metal_jerrycan','concrete_road_barrier','concrete_road_barrier_02'];
+  for(let i=0;i<46;i++){
+    const x=rand(-58,58);
+    const side=Math.random()<0.5?1:-1;
+    const z=side*rand(5.6,9.4);
+    if(blocked(x,z,0.4)) continue;
+    addProp(pick(clutter),x,z,rand(.85,1.2),rand(0,6.28));
+  }
+  // low walls and fence runs close to the street for cover and depth
+  for(let i=0;i<10;i++){
+    const x=-50+i*11+rand(-1.5,1.5), side=Math.random()<0.5?1:-1;
+    addProp('concrete_road_barrier',x,side*6.2,1,side>0?0:Math.PI);
+  }
   // sandbag-ish barriers from cement bags around the square
   for(let i=0;i<14;i++){ addProp('cement_bag',-4+i*0.62,-3.6,1,rand(0,3)); }
   for(const name in propScatter){ const sc=propScatter[name]; sc.count=sc.items.length; sc.finalize(root); }
@@ -510,7 +527,8 @@ export function buildWorld(scene,assets,opts={}){
     placed.push({x,z});
   }
   // hand-placed trees along the street so a street-level view has depth
-  const streetTrees=[[-34,9.5],[-19,-9.5],[-2,10.5],[6,-10],[19,9],[27,-9.5],[38,10],[-46,-9],[52,8],[60,-9]];
+  const streetTrees=[[-34,9.5],[-30,10.5],[-19,-9.5],[-14,-10.5],[-2,10.5],[2,11.5],[6,-10],[11,-10.5],
+    [19,9],[23,9.8],[27,-9.5],[31,-8.8],[38,10],[42,9],[46,-9.5],[-46,-9],[-40,-10],[52,8],[56,9],[60,-9],[-52,10]];
   for(const [tx,tz] of streetTrees){
     if(blocked(tx,tz,0.5)) continue;
     const kind=randInt(0,treeKinds.length-1), sc=treeScatters[kind];

@@ -34,6 +34,9 @@ let fpsAcc=0,fpsFrames=0,fpsTimer=0;
 
 // ---------------------------------------------------------------- boot
 async function boot(){
+  const qs0=new URLSearchParams(location.search);
+  if(qs0.get('q')&&QUALITY[qs0.get('q')]) Object.assign(Q,QUALITY[qs0.get('q')]);
+  if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
   hud=new HUD();
   const canvas=$('gl');
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
@@ -68,6 +71,15 @@ async function boot(){
   composer.addPass(new OutputPass());
 
   camera.position.copy(world.playerStart);
+  if(new URLSearchParams(location.search).has('debug')){
+    const d=document.createElement('div');
+    d.style.cssText='position:fixed;left:3px;top:3px;z-index:9999;font:9px monospace;color:#0f0;background:rgba(0,0,0,.65);padding:3px;max-width:62%;white-space:pre-wrap';
+    const total=Object.keys(assets.models).length;
+    const ok=Object.values(assets.models).filter(Boolean).length;
+    let inst=0; world.root.traverse(o=>{ if(o.isInstancedMesh) inst+=o.count; });
+    d.textContent='models '+ok+'/'+total+' inst '+inst+'\n'+(window.__errs||[]).slice(0,4).join('\n');
+    document.body.appendChild(d);
+  }
   bindUI();
   addEventListener('resize',onResize);
   state.mode='menu';
@@ -380,8 +392,10 @@ function die(){
 }
 
 // ---------------------------------------------------------------- loop
+let frameCount=0;
 function animate(){
-  requestAnimationFrame(animate);
+  if(!window.__stopFrames) requestAnimationFrame(animate);
+  frameCount++; if(window.__maxFrames&&frameCount>=window.__maxFrames) window.__stopFrames=true;
   const dt=Math.min(0.05,clock.getDelta());
   if(state.mode==='playing'&&!state.paused){
     updateBot(dt);

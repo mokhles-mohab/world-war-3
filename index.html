@@ -14,8 +14,8 @@
 } }
 </script>
 <script>
-window.addEventListener('error',e=>{const n=document.getElementById('load-note');if(n){n.textContent='ERR: '+(e.message||'')+' @'+(e.filename||'')+':'+(e.lineno||'');n.style.color='#ff6b6b';}document.title='ERR '+(e.message||'');});
-window.addEventListener('unhandledrejection',e=>{const n=document.getElementById('load-note');if(n){n.textContent='REJ: '+(e.reason&&e.reason.message||e.reason);n.style.color='#ff6b6b';}document.title='REJ '+(e.reason&&e.reason.message||e.reason);});
+window.__errs=[];window.addEventListener('error',e=>{window.__errs.push('ERR '+(e.message||'')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||''));const n=document.getElementById('load-note');if(n){n.textContent='ERR: '+(e.message||'')+' @'+(e.filename||'')+':'+(e.lineno||'');n.style.color='#ff6b6b';}document.title='ERR '+(e.message||'');});
+window.addEventListener('unhandledrejection',e=>{window.__errs.push('REJ '+(e.reason&&e.reason.message||e.reason));const n=document.getElementById('load-note');if(n){n.textContent='REJ: '+(e.reason&&e.reason.message||e.reason);n.style.color='#ff6b6b';}document.title='REJ '+(e.reason&&e.reason.message||e.reason);});
 </script>
 </head>
 <body>
