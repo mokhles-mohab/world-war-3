@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, rand } from './util.js';
+import { gltfLoader } from './assets.js';
 
 const V3=THREE.Vector3;
 
@@ -82,6 +83,7 @@ export class Weapon{
     this.model.position.copy(this.basePos);
     this.model.scale.setScalar(0.28);
     camera.add(this.model);
+    this.loadRealWeapon();
     this.magSize=30; this.mag=30; this.reserve=210;
     this.fireDelay=0.088; this.cool=0; this.reloading=false; this.reloadT=0;
     this.recoil=0; this.recoilVel=0; this.kickZ=0; this.kickRot=0;
@@ -89,6 +91,27 @@ export class Weapon{
     this.bobT=0; this.shots=0;
     this.muzzleWorld=new V3();
     this.spread=0.006;
+  }
+  // swap the procedural box-gun for the real CC0 rifle once it arrives
+  loadRealWeapon(){
+    gltfLoader.load('./assets/weapon/rifle.opt.glb',(gltf)=>{
+      try{
+        const m=gltf.scene;
+        const bb=new THREE.Box3().setFromObject(m);
+        const size=bb.getSize(new V3()), ctr=bb.getCenter(new V3());
+        const L=Math.max(size.x,size.y,size.z);
+        const s=1.43/L;   // divided by the group's 0.28 scale -> ~0.45 m long on screen
+        m.scale.setScalar(s);
+        m.position.copy(ctr).multiplyScalar(-s).add(new V3(-0.196,0.286,-0.071));
+        m.rotation.set(0.02,Math.PI+0.10,0.0);
+        m.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.renderOrder=10; if(o.material) o.material.envMapIntensity=1.2; } });
+        this.model.children.slice().forEach(c=>{ if(c!==m) c.visible=false; });
+        this.model.add(m); this.real=m; window.__weaponReal=true;
+        window.__wsize={size:size.toArray(),ctr:ctr.toArray(),s:s,gscale:this.model.scale.x,gpos:this.model.position.toArray()};
+        try{ if(location.search.includes('wpn')){ const d=document.createElement('div'); d.id='wsize';
+          d.textContent=JSON.stringify(window.__wsize); d.style.cssText='position:fixed;left:0;top:0;color:#fff;font:11px monospace;z-index:9999;background:#000'; document.body.appendChild(d); } }catch(e){}
+      }catch(e){ console.warn('weapon glb failed',e); }
+    },undefined,e=>console.warn('weapon glb load error',e));
   }
   get canFire(){ return this.cool<=0 && this.mag>0 && !this.reloading; }
   fire(){

@@ -123,6 +123,10 @@ async function boot(){
   const qs=new URLSearchParams(location.search);
   if(qs.has('bot')){ state.bot=true; hud.bot(true); }
   if(qs.has('auto')){ setTimeout(()=>startGame(),400); }
+  if(qs.has('wpn')){   // isolate the viewmodel against a flat background to check its pose
+    try{ world.root.visible=false; scene.fog=null; scene.background=new THREE.Color(0x5a6672);
+      document.querySelectorAll('#hud,#start,#loading,#touch').forEach(e=>e.classList.add('hidden')); }catch(e){}
+  }
   if(qs.has('demo')){
     setTimeout(()=>{
       startGame(); state.bot=false;
