@@ -628,7 +628,10 @@ export async function buildWorld(scene,assets,opts={}){
 
   const bushKinds=['shrub_01','fern_02','nettle_plant'];
   const bushScatters=bushKinds.map(k=>prep[k]?new Scatter(prep[k],0):null);
-  for(let i=0;i<340;i++){
+  // these models are 25k-45k triangles each, so the count has to follow the quality level:
+  // at 340 bushes they alone were about ten million triangles a frame
+  const bushN=Math.max(60,Math.round(Q.grass*1.3));
+  for(let i=0;i<bushN;i++){
     const a=rand(0,Math.PI*2), r=rand(4,130);
     const x=Math.cos(a)*r, z=Math.sin(a)*r;
     if(blocked(x,z,0.2)) continue;

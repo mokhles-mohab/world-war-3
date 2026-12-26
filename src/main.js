@@ -65,6 +65,45 @@ function writePerf(){
     d.textContent='PERF '+JSON.stringify({marks:window.__M,longest:longest,longTasks:lt.length,worst:lt.slice().sort((a,b)=>b-a).slice(0,6)});
   }catch(e){}
 }
+// on-device diagnostics: readable at phone size, in Arabic, toggled by ?stats=1
+// or by tapping the top-right corner three times (a phone has no keyboard)
+function statsOverlay(){
+  if(document.getElementById('stats')) return;
+  const el=document.createElement('div'); el.id='stats';
+  el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:99998;font:600 13px/1.55 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#eaf4ff;background:rgba(8,12,16,.80);border:1px solid rgba(120,200,255,.35);border-radius:12px;padding:9px 12px;direction:rtl;text-align:right;pointer-events:none;display:none;text-shadow:0 1px 2px #000;min-width:132px';
+  document.body.appendChild(el);
+  const qName={high:'عالية',mid:'متوسطة',low:'منخفضة'}[window.__quality]||'—';
+  const mm={}; (window.__M||[]).forEach(pair=>{ mm[pair[0]]=pair[1]; });
+  const secs=v=>(v==null?'—':(v/1000).toFixed(1)+' ث');
+  const paint=()=>{
+    el.textContent=[
+      'القائمة: '+secs(mm.menu),
+      'أول إطار: '+secs(mm.frame1),
+      'السرعة: '+Math.round(window.__fps||0)+' إطار/ث',
+      'أوامر الرسم: '+(window.__calls||0),
+      'المثلثات: '+((window.__tris||0)>=1000?Math.round((window.__tris||0)/1000)+' ألف':(window.__tris||0)),
+      'الصور: '+(window.__texs||0),
+      'الجودة: '+qName
+    ].join('\n');
+  };
+  window.__statsEl=el;
+  window.__statsPaint=paint;
+  window.__statsShow=on=>{ el.style.display=on?'block':'none'; paint(); };
+  setInterval(()=>{ if(el.style.display!=='none') paint(); },500);
+  let taps=[];
+  const hit=e=>{
+    const t=(e.touches&&e.touches[0])||e;
+    const x=t.clientX, y=t.clientY;
+    if(x>innerWidth-80&&y<80){
+      taps.push(performance.now()); taps=taps.filter(v=>performance.now()-v<1500);
+      if(taps.length>=3){ taps=[]; window.__statsShow(el.style.display==='none'); }
+    }
+  };
+  addEventListener('touchstart',hit,{passive:true});
+  addEventListener('pointerdown',hit,{passive:true});
+  if(/[?&]stats=1/.test(location.search)) window.__statsShow(true);
+}
+
 // ---------------------------------------------------------------- boot
 async function boot(){
   const T0=performance.now(); window.__t={};
@@ -88,6 +127,8 @@ async function boot(){
   const canvas=$('gl');
   const wantShot=new URLSearchParams(location.search).has('shot');
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:wantShot});
+  window.__r=renderer;
+  renderer.info.autoReset=false;   // count every pass in a frame, not just the last one
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.setSize(innerWidth,innerHeight);
   renderer.shadowMap.enabled=Q.shadows;
@@ -176,6 +217,12 @@ async function boot(){
   }
   const best=localStorage.getItem('ww3.best');
   if(best) $('start-best').textContent='أفضل نتيجة: '+ar(best);
+  statsOverlay();
+  // compile the shader programs through the parallel-compile path where the driver supports it,
+  // instead of letting the first draw block the main thread with all of them at once
+  try{
+    if(renderer.compileAsync){ await Promise.race([renderer.compileAsync(scene,camera), new Promise(r=>setTimeout(r,4000))]); window.__mark('compiled'); }
+  }catch(e){ window.__errs.push('compile '+e.message); }
   animate();
 }
 
@@ -474,8 +521,9 @@ function die(){
 // ---------------------------------------------------------------- loop
 let frameCount=0;
 function animate(){
+  try{ renderer.info.reset(); }catch(e){}
   if(!window.__stopFrames){
-    if(!window.__firstFrame){ window.__firstFrame=1; window.__mark('frame1'); writePerf(); }
+    if(!window.__firstFrame){ window.__firstFrame=1; window.__mark('frame1'); writePerf(); if(window.__statsPaint) window.__statsPaint(); }
     requestAnimationFrame(animate);
   }
   frameCount++; if(window.__maxFrames&&frameCount>=window.__maxFrames) window.__stopFrames=true;
@@ -504,6 +552,11 @@ function animate(){
   if(fpsTimer>0.5){ hud.fps(Math.round(fpsFrames/fpsTimer)); fpsTimer=0; fpsFrames=0; }
 
   if(Q.bloom) composer.render(); else renderer.render(scene,camera);
+  try{
+    const inf=renderer.info;
+    window.__calls=inf.render.calls; window.__tris=inf.render.triangles; window.__texs=inf.memory.textures;
+    window.__fps=fpsTimer>0?fpsFrames/fpsTimer:(window.__fps||0);
+  }catch(e){}
   if(window.__dbgEl){ window.__dbgEl.textContent='f'+frameCount+' models '+(window.__dbgTxt||''); }
   if(window.__wantShot&&frameCount>=window.__shotAt&&(frameCount%2===0)){
     try{

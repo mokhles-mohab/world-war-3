@@ -4,9 +4,9 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const QUALITY={
-  high:{ shadows:true, shadowSize:2048, bloom:true, pixelRatio:Math.min(devicePixelRatio||1,2), grass:900, trees:170, fogFar:210, anisotropy:4, msaa:4 },
-  mid:{  shadows:true, shadowSize:1024, bloom:true, pixelRatio:Math.min(devicePixelRatio||1,1.5), grass:500, trees:120, fogFar:180, anisotropy:2, msaa:2 },
-  low:{  shadows:false, shadowSize:512, bloom:false, pixelRatio:1, grass:220, trees:80, fogFar:150, anisotropy:1, msaa:0 }
+  high:{ shadows:true, shadowSize:2048, bloom:true, pixelRatio:Math.min(devicePixelRatio||1,2), grass:260, trees:90, fogFar:210, anisotropy:4, msaa:4 },
+  mid:{  shadows:true, shadowSize:1024, bloom:true, pixelRatio:Math.min(devicePixelRatio||1,1.5), grass:170, trees:65, fogFar:180, anisotropy:2, msaa:2 },
+  low:{  shadows:false, shadowSize:512, bloom:false, pixelRatio:1, grass:100, trees:45, fogFar:150, anisotropy:1, msaa:0 }
 };
 export const Q=Object.assign({}, QUALITY.high);
 
