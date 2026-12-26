@@ -19,6 +19,13 @@ export class Audio{
     this.startAmbient();
   }
   resume(){ if(this.ctx&&this.ctx.state==='suspended') this.ctx.resume(); }
+  // phones only start audio inside a real gesture, and re-suspend when the tab is backgrounded
+  unlock(){
+    if(!this.started) this.init();
+    if(!this.ctx) return;
+    if(this.ctx.state!=='running' && this.ctx.resume) this.ctx.resume();
+    if(!this.unlocked){ this.unlocked=true; try{ const b=this.ctx.createBuffer(1,1,22050); const s=this.ctx.createBufferSource(); s.buffer=b; s.connect(this.ctx.destination); s.start(0); }catch(e){} }
+  }
   setVolume(v){ this.vol=v; if(this.master) this.master.gain.value=this.muted?0:v; }
   setMuted(m){ this.muted=m; if(this.master) this.master.gain.value=m?0:this.vol; }
   now(){ return this.ctx.currentTime; }

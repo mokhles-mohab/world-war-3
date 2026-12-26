@@ -90,6 +90,10 @@ async function boot(){
   if(assets.models.soldier) enemies.setModel(assets.models.soldier);
   weapon=new Weapon(camera,assets.tex);
   audio=new Audio();
+  // first real gesture anywhere unlocks audio, and returning to the tab re-unlocks it
+  const unlockAudio=()=>{ try{ audio.unlock(); }catch(e){} };
+  for(const ev of ['pointerdown','touchstart','keydown','click']) window.addEventListener(ev,unlockAudio,{passive:true});
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) unlockAudio(); });
 
   // post
   composer=new EffectComposer(renderer);
