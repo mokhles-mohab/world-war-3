@@ -334,14 +334,25 @@ class Scatter{
 }
 
 // ---------------------------------------------------------------- world
-export function buildWorld(scene,assets,opts={}){
+export async function buildWorld(scene,assets,opts={}){
+  // build in slices: every step yields to the browser so the page can paint and take taps
+  // yield to the browser: give it a frame if one is coming, but never wait on one that is not
+  const yieldUI=()=>new Promise(r=>{ let d=false; const f=()=>{ if(!d){ d=true; r(); } };
+    requestAnimationFrame(f); setTimeout(f,16); });
+  let __stage=0; const STAGES=9;
+  const step=async(label)=>{ __stage++; try{ opts.onProgress&&opts.onProgress(__stage/STAGES,label); }catch(e){} await yieldUI(); };
   const {models,tex}=assets;
   const mats=makeMaterials(tex);
   const root=new THREE.Group(); root.name='world'; scene.add(root);
   const colliders=[];
   const blockRects=[]; // for placement rejection {x1,z1,x2,z2}
   const prep={};
-  for(const k in models){ if(models[k]) prep[k]=prepModel(models[k].scene); }
+  const __mk=Object.keys(models).filter(k=>models[k]);
+  for(let __i=0;__i<__mk.length;__i++){
+    prep[__mk[__i]]=prepModel(models[__mk[__i]].scene);
+    if((__i%4)===3) await step('المجسمات '+(__i+1)+'/'+__mk.length);
+  }
+  await step('المجسمات');
 
   const layout=[
     {x:-27,z:13,w:10,d:7.5,h:3.3,rot:0.12,kind:'house'},
@@ -415,6 +426,8 @@ export function buildWorld(scene,assets,opts={}){
   ground.receiveShadow=true; ground.castShadow=false;
   root.add(ground);
 
+  await step('الأرض');
+
   // ---------------- roads & paths (draped over the terrain)
   const roadMat=(()=>{
     const m=mats.dirt.clone();
@@ -463,6 +476,8 @@ export function buildWorld(scene,assets,opts={}){
     roadGeos.forEach(g=>g.dispose());
   }
 
+  await step('الطرق');
+
   // ---------------- sky + lights
   const pmrem=new THREE.PMREMGenerator(opts.renderer);
   pmrem.compileEquirectangularShader();
@@ -490,6 +505,8 @@ export function buildWorld(scene,assets,opts={}){
   const fill=new THREE.DirectionalLight(0x7fa4d8,0.45); fill.position.set(-60,22,-40); scene.add(fill);
   const rim=new THREE.DirectionalLight(0xffc98a,0.5); rim.position.set(-30,18,60); scene.add(rim);
 
+  await step('السماء');
+
   // ---------------- village
   const buildings=[];
   let bseed=7;
@@ -515,6 +532,8 @@ export function buildWorld(scene,assets,opts={}){
   }
 
   const blocked=(x,z,pad=0)=>blockRects.some(r=>x>r.x1-pad&&x<r.x2+pad&&z>r.z1-pad&&z<r.z2+pad);
+
+  await step('القرية');
 
   // ---------------- props
   const propScatter={};
@@ -578,6 +597,8 @@ export function buildWorld(scene,assets,opts={}){
     poleScatter.count=poleScatter.items.length; poleScatter.finalize(root);
   }
 
+  await step('الأغراض');
+
   // ---------------- vegetation
   const treeKinds=['quiver_tree_01','island_tree_01','island_tree_02','tree_small_02','fir_sapling'];
   const treeScatters=treeKinds.map(k=>prep[k]?new Scatter(prep[k],0):null);
@@ -593,6 +614,7 @@ export function buildWorld(scene,assets,opts={}){
     const sc=treeScatters[kind]; if(!sc) continue;
     sc.add(x,z,rand(1.1,2.1),rand(0,6.28));
     placed.push({x,z});
+    if((placed.length%25)===0) await step('الشجر '+placed.length+'/'+Q.trees);
   }
   // hand-placed trees along the street so a street-level view has depth
   const streetTrees=[[-34,9.5],[-30,10.5],[-19,-9.5],[-14,-10.5],[-2,10.5],[2,11.5],[6,-10],[11,-10.5],
@@ -643,6 +665,8 @@ export function buildWorld(scene,assets,opts={}){
     }
   }
 
+  await step('النباتات');
+
   // ---------------- collision
   const tmpV=new V3();
   function resolve(pos,radius=0.36,height=1.7){
@@ -676,6 +700,8 @@ export function buildWorld(scene,assets,opts={}){
     }
     return groundY;
   }
+
+  await step('التصادم');
 
   // ---------------- spawn points (outside village, on open ground)
   const spawns=[];

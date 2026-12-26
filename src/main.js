@@ -54,9 +54,21 @@ let lastLook=new THREE.Vector2();
 let bobT=0, stepT=0;
 let fpsAcc=0,fpsFrames=0,fpsTimer=0;
 
+function writePerf(){
+  try{
+    let d=document.getElementById('perf');
+    if(!d){ d=document.createElement('div'); d.id='perf';
+      d.style.cssText='position:fixed;left:0;bottom:0;z-index:99999;font:9px monospace;color:#0f0;background:rgba(0,0,0,.75);padding:2px;white-space:pre-wrap;max-width:100%';
+      document.body.appendChild(d); }
+    const lt=window.__LT||[];
+    const longest=lt.length?Math.max.apply(null,lt):0;
+    d.textContent='PERF '+JSON.stringify({marks:window.__M,longest:longest,longTasks:lt.length,worst:lt.slice().sort((a,b)=>b-a).slice(0,6)});
+  }catch(e){}
+}
 // ---------------------------------------------------------------- boot
 async function boot(){
   const T0=performance.now(); window.__t={};
+  window.__mark('boot');
   const qs0=new URLSearchParams(location.search);
   if(qs0.get('q')&&QUALITY[qs0.get('q')]) Object.assign(Q,QUALITY[qs0.get('q')]);
   if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
@@ -82,9 +94,21 @@ async function boot(){
 
   assets=await loadAll(p=>{ const f=$('load-fill'); if(f) f.style.width=Math.round(p*100)+'%'; });
   window.__t.assets=Math.round(performance.now()-T0);
+  window.__mark('assets');
 
-  world=buildWorld(scene,assets,{renderer});
+  // show the menu as soon as the assets are in, and build the world behind it with a real percentage
+  const playBtn=$('btn-play');
+  try{ hud.show('start'); if(playBtn){ playBtn.disabled=true; playBtn.textContent='تجهيز الميدان ٠٪'; } }catch(e){}
+  window.__mark('menu');
+
+  world=await buildWorld(scene,assets,{renderer,onProgress:(p,label)=>{
+    const f=$('load-fill'); if(f) f.style.width=Math.round(p*100)+'%';
+    if(playBtn) playBtn.textContent='تجهيز الميدان '+Math.round(p*100)+'٪';
+    if(label){ const n=$('load-note'); if(n) n.textContent='بنجهّز '+label+'…'; }
+  }});
   window.__t.world=Math.round(performance.now()-T0);
+  window.__mark('world');
+  if(playBtn){ playBtn.disabled=false; playBtn.textContent='ابدأ الحرب'; }
   fx=new FX(scene);
   enemies=new EnemyManager(scene,world);
   if(assets.models.soldier) enemies.setModel(assets.models.soldier);
@@ -116,10 +140,12 @@ async function boot(){
     document.body.appendChild(d);
     window.__dbgEl=d; window.__dbgTxt='models '+ok+'/'+total+' inst '+inst;
   }
+  window.__mark('systems');
   bindUI();
   addEventListener('resize',onResize);
   state.mode='menu';
-  hud.show('start');
+  if(!playBtn) hud.show('start');
+  writePerf();
   const qs=new URLSearchParams(location.search);
   if(qs.has('bot')){ state.bot=true; hud.bot(true); }
   if(qs.has('auto')){ setTimeout(()=>startGame(),400); }
@@ -437,7 +463,10 @@ function die(){
 // ---------------------------------------------------------------- loop
 let frameCount=0;
 function animate(){
-  if(!window.__stopFrames) requestAnimationFrame(animate);
+  if(!window.__stopFrames){
+    if(!window.__firstFrame){ window.__firstFrame=1; window.__mark('frame1'); writePerf(); }
+    requestAnimationFrame(animate);
+  }
   frameCount++; if(window.__maxFrames&&frameCount>=window.__maxFrames) window.__stopFrames=true;
   const dt=Math.min(0.05,clock.getDelta());
   if(state.mode==='playing'&&!state.paused){

@@ -17,6 +17,15 @@
 window.__errs=[];const _ce=console.error.bind(console);console.error=function(){try{window.__errs.push('CE '+Array.from(arguments).join(' ').slice(0,140));}catch(e){} _ce.apply(null,arguments);};window.addEventListener('error',e=>{window.__errs.push('ERR '+(e.message||'')+' @'+(e.filename||'').split('/').pop()+':'+(e.lineno||''));const n=document.getElementById('load-note');if(n){n.textContent='ERR: '+(e.message||'')+' @'+(e.filename||'')+':'+(e.lineno||'');n.style.color='#ff6b6b';}document.title='ERR '+(e.message||'');});
 window.addEventListener('unhandledrejection',e=>{window.__errs.push('REJ '+(e.reason&&e.reason.message||e.reason));const n=document.getElementById('load-note');if(n){n.textContent='REJ: '+(e.reason&&e.reason.message||e.reason);n.style.color='#ff6b6b';}document.title='REJ '+(e.reason&&e.reason.message||e.reason);});
 </script>
+<script>
+window.__T0=performance.now(); window.__M=[]; window.__LT=[];
+window.__mark=function(n){try{window.__M.push([n,Math.round(performance.now()-window.__T0)]);}catch(e){}};
+try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__LT.push(Math.round(e.duration));});}).observe({entryTypes:['longtask']});}catch(e){}
+document.addEventListener('DOMContentLoaded',function(){
+  window.__mark('dom-ready');
+  try{var pp=performance.getEntriesByType('paint'); if(pp[0]) window.__M.push(['first-paint',Math.round(pp[0].startTime)]);}catch(e){}
+});
+</script>
 </head>
 <body>
 <div id="app">
