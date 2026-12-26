@@ -70,7 +70,17 @@ async function boot(){
   const T0=performance.now(); window.__t={};
   window.__mark('boot');
   const qs0=new URLSearchParams(location.search);
-  if(qs0.get('q')&&QUALITY[qs0.get('q')]) Object.assign(Q,QUALITY[qs0.get('q')]);
+  // pick a starting quality: URL wins, then the saved setting, then a device guess.
+  // Without this the game ran at 'high' (2048 shadow map + bloom + 4x MSAA + 2x pixel ratio)
+  // on a phone, and the first frame alone blocked the main thread for tens of seconds.
+  const isMobile=/(android|iphone|ipad|ipod|mobile|opera mini)/i.test(navigator.userAgent)||
+    (window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+  const savedQ=localStorage.getItem('ww3.quality');
+  const startQ=(qs0.get('q')&&QUALITY[qs0.get('q')])?qs0.get('q'):((savedQ&&QUALITY[savedQ])?savedQ:(isMobile?'mid':'high'));
+  Object.assign(Q,QUALITY[startQ]);
+  if(isMobile){ Q.pixelRatio=Math.min(Q.pixelRatio,1); Q.shadowSize=Math.min(Q.shadowSize,1024); }
+  window.__quality=startQ; window.__mobile=!!isMobile;
+  window.__mark('quality:'+startQ);
   if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
   if(qs0.get('fx')==='grade'){ Q.bloom=true; window.__gradeOnly=true; }
   if(qs0.get('shot')){ window.__shotAt=parseInt(qs0.get('shot')); window.__wantShot=true; }
@@ -109,6 +119,7 @@ async function boot(){
   window.__t.world=Math.round(performance.now()-T0);
   window.__mark('world');
   if(playBtn){ playBtn.disabled=false; playBtn.textContent='ابدأ الحرب'; }
+  { const n=$('load-note'); if(n) n.textContent=''; }
   fx=new FX(scene);
   enemies=new EnemyManager(scene,world);
   if(assets.models.soldier) enemies.setModel(assets.models.soldier);
