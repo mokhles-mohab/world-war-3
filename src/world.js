@@ -553,7 +553,7 @@ export async function buildWorld(scene,assets,opts={}){
     ['utility_box_01',-21,10],['utility_box_01',17,-9],
     ['street_lamp_01',-16,5.2],['street_lamp_01',8,5.2],['street_lamp_01',-1,-5.2],
     ['wooden_bucket_01',-3,9.8],['tree_stump_01',18,26],['dead_tree_trunk',-32,22],
-    ['boulder_01',-52,18],['rock_09',48,14],['boulder_01',40,-30],['rock_09',-46,-24]
+    ['rock_09',-52,18],['rock_09',48,14],['rock_09',40,-30],['rock_09',-46,-24]
   ];
   for(const [n,x,z] of spots){ addProp(n,x+rand(-.3,.3),z+rand(-.3,.3),rand(.9,1.15)); }
   // street clutter: crates, barrels, tyres, bags, barriers along both kerbs
@@ -626,7 +626,9 @@ export async function buildWorld(scene,assets,opts={}){
   }
   treeScatters.forEach(sc=>{ if(sc){ sc.count=sc.items.length; sc.finalize(root); } });
 
-  const bushKinds=['shrub_01','fern_02','nettle_plant'];
+  // shrub_01 is 45k triangles for a bush; fern_02 is 6k and nettle_plant 10k, and at this size
+  // on a phone the difference is invisible while the cost is not
+  const bushKinds=['fern_02','nettle_plant','fern_02'];
   const bushScatters=bushKinds.map(k=>prep[k]?new Scatter(prep[k],0):null);
   // these models are 25k-45k triangles each, so the count has to follow the quality level:
   // at 340 bushes they alone were about ten million triangles a frame

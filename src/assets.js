@@ -47,7 +47,7 @@ export async function loadAll(onProgress){
   const total=MODELS.length+TEX.length*3+1;
   const tick=()=>{ done++; onProgress && onProgress(Math.min(1,done/total)); };
   for(const m of MODELS){
-    jobs.push(loadGLTF(`./assets/glb/${m}.glb`).then(g=>{ models[m]=g; tick(); }).catch(e=>{ console.warn('model fail',m,e); tick(); }));
+    jobs.push(loadGLTF(`./assets/glb_lite/${m}.glb`).then(g=>{ models[m]=g; tick(); }).catch(e=>{ console.warn('model fail',m,e); tick(); }));
   }
   for(const t of TEX){
     for(const k of ['color','normal','rough']){
