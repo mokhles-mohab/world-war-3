@@ -315,7 +315,7 @@ export function buildWorld(scene,assets,opts={}){
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   const colors=new Float32Array(pos.count*3);
-  const cGrass=new THREE.Color(0x8f9a63), cDry=new THREE.Color(0x9a8f63), cDirt=new THREE.Color(0x6b5a44), cRock=new THREE.Color(0x7a7468);
+  const cGrass=new THREE.Color(0x6b7449), cDry=new THREE.Color(0x7d7350), cDirt=new THREE.Color(0x574632), cRock=new THREE.Color(0x6a655c);
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), z=pos.getZ(i);
     const y=heightAt(x,z);
@@ -332,7 +332,7 @@ export function buildWorld(scene,assets,opts={}){
       }
     }
     const macro=fbm(x*0.035+31,z*0.035-17,3);
-    const dirtMix=clamp(slope*3.0+roadBand*1.05+macro*0.22,0,1);
+    const dirtMix=clamp(slope*3.0+roadBand*1.05+macro*0.35+0.12,0,1);
     const c=cGrass.clone().lerp(cDry,clamp(macro*0.9+0.35,0,1)).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.3)*2.2,0,1));
     c.multiplyScalar(0.92+macro*0.16);
     colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
