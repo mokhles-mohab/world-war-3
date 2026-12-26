@@ -90,8 +90,8 @@ export class FX{
   flashAt(pos,scale=1){
     this.muzzle.position.copy(pos); this.muzzle.visible=true;
     this.muzzle.material.rotation=rand(0,6.28);
-    this.muzzle.scale.set(rand(.13,.19)*scale,rand(.10,.15)*scale,1);
-    this.muzzle.userData.t=0.045;
+    this.muzzle.scale.set(rand(.06,.085)*scale,rand(.045,.065)*scale,1);
+    this.muzzle.userData.t=location.search.includes('flashhold')?1.5:0.045;
     this.muzzleLight.position.copy(pos); this.muzzleLight.intensity=2.6*scale;
   }
 

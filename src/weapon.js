@@ -1,8 +1,17 @@
+/* vm2 */
 import * as THREE from 'three';
 import { clamp, lerp, damp, rand } from './util.js';
 import { gltfLoader } from './assets.js';
 
 const V3=THREE.Vector3;
+// viewmodel framing - tuned against ?wpn=1 isolation frames
+const WPN={scale:1.22,off:[-0.06,-0.01,-0.05],rot:[0.03,0.13,-0.07]};
+const ARMS={scale:3.0,off:[0,0,0],rot:[0,0,0]};
+function noiseRough(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  for(let y=0;y<64;y++)for(let x=0;x<64;x++){ const v=140+Math.random()*80|0; g.fillStyle='rgb('+v+','+v+','+v+')'; g.fillRect(x,y,1,1); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t;
+}
 
 function mat(opts){ return new THREE.MeshStandardMaterial(Object.assign({roughness:.6,metalness:.7},opts)); }
 
@@ -78,11 +87,18 @@ export class Weapon{
   constructor(camera,tex){
     this.camera=camera;
     this.model=buildViewmodel(tex);
+    this.procedural=this.model.children.slice();
     this.basePos=new V3(0.10,-0.19,-0.40);
     this.adsPos=new V3(0,-0.075,-0.26);
     this.model.position.copy(this.basePos);
     this.model.scale.setScalar(0.28);
     camera.add(this.model);
+    // dedicated viewmodel light: without it the gun sits in the world's shadow and reads as a black blob
+    this.vmLight=new THREE.PointLight(0xfff0dc,7.5,4,2);
+    this.vmLight.position.set(0.55,0.45,0.55);
+    camera.add(this.vmLight);
+    const vmFill=new THREE.PointLight(0xdce8ff,5.0,4,2);
+    vmFill.position.set(-0.75,0.35,0.85); camera.add(vmFill);
     this.loadRealWeapon();
     this.magSize=30; this.mag=30; this.reserve=210;
     this.fireDelay=0.088; this.cool=0; this.reloading=false; this.reloadT=0;
@@ -92,26 +108,74 @@ export class Weapon{
     this.muzzleWorld=new V3();
     this.spread=0.006;
   }
-  // swap the procedural box-gun for the real CC0 rifle once it arrives
+  // swap the procedural box-gun for the real CC0 rifle + arms once they arrive
   loadRealWeapon(){
+    const rough=noiseRough();
     gltfLoader.load('./assets/weapon/rifle.opt.glb',(gltf)=>{
       try{
         const m=gltf.scene;
         const bb=new THREE.Box3().setFromObject(m);
         const size=bb.getSize(new V3()), ctr=bb.getCenter(new V3());
-        const L=Math.max(size.x,size.y,size.z);
-        const s=1.43/L;   // divided by the group's 0.28 scale -> ~0.45 m long on screen
+        const L=Math.max(size.x,size.y,size.z)||1;
+        const s=WPN.scale/L;
         m.scale.setScalar(s);
-        m.position.copy(ctr).multiplyScalar(-s).add(new V3(-0.196,0.286,-0.071));
-        m.rotation.set(0.02,0.10,0.0);
-        m.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false; o.renderOrder=10; if(o.material) o.material.envMapIntensity=1.2; } });
-        this.model.children.slice().forEach(c=>{ if(c!==m) c.visible=false; });
-        this.model.add(m); this.real=m; window.__weaponReal=true;
-        window.__wsize={size:size.toArray(),ctr:ctr.toArray(),s:s,gscale:this.model.scale.x,gpos:this.model.position.toArray()};
-        try{ if(location.search.includes('wpn')){ const d=document.createElement('div'); d.id='wsize';
-          d.textContent=JSON.stringify(window.__wsize); d.style.cssText='position:fixed;left:0;top:0;color:#fff;font:11px monospace;z-index:9999;background:#000'; document.body.appendChild(d); } }catch(e){}
+        m.position.copy(ctr).multiplyScalar(-s).add(new V3(WPN.off[0],WPN.off[1],WPN.off[2]));
+        m.rotation.set(WPN.rot[0],WPN.rot[1],WPN.rot[2]);
+        // the model ships with two crude slab hands - hide them, real arms go on instead
+        m.children.forEach(c=>{ if(/^hand/i.test(c.name)) c.visible=true; });
+        m.traverse(o=>{
+          if(!o.isMesh) return;
+          o.frustumCulled=false; o.renderOrder=10;
+          const nm=(o.material&&o.material.name)||'';
+          if(/hand/i.test(nm)){
+            o.material=new THREE.MeshStandardMaterial({color:0x9a7355,metalness:0.0,roughness:0.82,envMapIntensity:0.35});
+          }else if(/wood/i.test(nm)){
+            o.material=new THREE.MeshStandardMaterial({color:0x453a2e,metalness:0.04,roughness:0.76,roughnessMap:rough,envMapIntensity:0.30});
+          }else{
+            o.material=new THREE.MeshStandardMaterial({color:0x5a564e,metalness:0.30,roughness:0.60,roughnessMap:rough,envMapIntensity:0.35});
+          }
+        });
+        this.procedural.forEach(c=>{ c.visible=false; });
+        this.model.add(m); this.real=m;
+        if(new URLSearchParams(location.search).get('wpn')==='arms') m.visible=false;
+        // muzzle anchor from the real geometry: the vertex furthest forward (min z)
+        let best=1e9, bx=0, by=0;
+        this.model.updateMatrixWorld(true);
+        m.traverse(o=>{ if(!o.isMesh||!o.visible) return; const pos=o.geometry.attributes.position; const v=new V3();
+          for(let i=0;i<pos.count;i+=3){ v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld); if(v.z<best){ best=v.z; bx=v.x; by=v.y; } } });
+        const local=this.model.worldToLocal(new V3(bx,by,best));
+        this.muzzleLocal=local;
+        window.__weaponReal=true;
       }catch(e){ console.warn('weapon glb failed',e); }
     },undefined,e=>console.warn('weapon glb load error',e));
+
+    // WRAD ARMS: kept for debugging only - the skinned mesh never renders in three (see NOTES.md)
+    if(location.search.includes('armsdebug')) gltfLoader.load('./assets/weapon/arms.opt.glb',(g2)=>{
+      try{
+        const a=g2.scene;
+        const ab=new THREE.Box3().setFromObject(a);
+        const asz=ab.getSize(new V3()), actr=ab.getCenter(new V3());
+        const aL=Math.max(asz.x,asz.y,asz.z);
+        const as=ARMS.scale/aL;
+        a.scale.setScalar(as);
+        a.position.copy(actr).multiplyScalar(-as).add(new V3(ARMS.off[0],ARMS.off[1],ARMS.off[2]));
+        a.rotation.set(ARMS.rot[0],ARMS.rot[1],ARMS.rot[2]);
+        if(!location.search.includes('bare')) a.traverse(o=>{ if(o.isMesh){ window.__armMesh={vis:o.visible,type:o.type,verts:o.geometry.attributes.position.count,mats:o.material.type,matvis:o.material.visible,op:o.material.opacity,tr:o.material.transparent,bs:o.geometry.boundingSphere?+o.geometry.boundingSphere.radius.toFixed(3):null,ws:o.getWorldScale(new V3()).toArray().map(v=>+v.toFixed(3))}; }
+          if(o.isMesh){ o.frustumCulled=false; o.renderOrder=11;
+          const src=o.material&&o.material.isMaterial?o.material:null;
+          const mm=src?src.clone():new THREE.MeshStandardMaterial();
+          if('metalness' in mm) mm.metalness=0.02;
+          if('roughness' in mm) mm.roughness=0.72;
+          mm.envMapIntensity=0.9; mm.color&&mm.color.set(0xb08a68);
+          o.material=mm; } });
+        this.model.add(a); this.arms=a;
+        try{ if(location.search.includes('wpn')){ const d=document.createElement('div'); d.id='asize';
+          const kids=[]; a.traverse(o=>{ if(kids.length<6){ const w=new V3(); o.getWorldPosition(w); kids.push([o.type,o.name,w.toArray().map(v=>+v.toFixed(2))]); } });
+          d.textContent=JSON.stringify({mesh:window.__armMesh,kids:kids,asz:asz.toArray().map(v=>+v.toFixed(2)),as:+as.toFixed(4),pos:a.position.toArray().map(v=>+v.toFixed(2)),gscale:this.model.scale.x,gpos:this.model.position.toArray().map(v=>+v.toFixed(2)),cam:[this.camera.position.x,this.camera.position.y,this.camera.position.z].map(v=>+v.toFixed(2))});
+          d.style.cssText='position:fixed;left:0;top:14px;color:#fff;font:11px monospace;z-index:9999;background:#000'; document.body.appendChild(d); } }catch(e){}
+        if(new URLSearchParams(location.search).get('wpn')==='gun') a.visible=false;
+      }catch(e){ console.warn('arms glb failed',e); }
+    },undefined,e=>console.warn('arms glb load error',e));
   }
   get canFire(){ return this.cool<=0 && this.mag>0 && !this.reloading; }
   fire(){
@@ -157,7 +221,8 @@ export class Weapon{
     this.model.visible=true;
     this.model.getWorldPosition(this.muzzleWorld);
     this.muzzleWorld.z-=0.75;
-    this.model.localToWorld(this.muzzleWorld.set(0,0.008,-0.80));
+    if(this.muzzleLocal) this.model.localToWorld(this.muzzleWorld.copy(this.muzzleLocal));
+    else this.model.localToWorld(this.muzzleWorld.set(0,0.008,-0.80));
   }
   get reloadProgress(){ return this.reloading?1-this.reloadT/1.9:1; }
 }
