@@ -41,7 +41,7 @@ export function makeMaterials(tex){
     rust: mk('metal3',{rough:.8,metal:.5,color:0x8a6a52}),
     roof: mk('rock',{rough:.92,color:0x8b8f93}),
     tile: mk('paving',{rough:.85,color:0x7a6a5e}),
-    ground: mk('ground',{rough:1}),
+    ground: mk('grass',{rough:1,color:0xa9b07c}),
     dirt: mk('ground',{rough:1}),
     glass: new THREE.MeshStandardMaterial({color:0x0d1418,roughness:.08,metalness:.1,transparent:true,opacity:.55,envMapIntensity:1.4}),
     dark: new THREE.MeshStandardMaterial({color:0x1b1f22,roughness:.7,metalness:.3}),
@@ -340,7 +340,9 @@ export function buildWorld(scene,assets,opts={}){
   geo.computeVertexNormals();
   const nrm=geo.attributes.normal;
   const colors=new Float32Array(pos.count*3);
-  const cGrass=new THREE.Color(0x6b7449), cDry=new THREE.Color(0x7d7350), cDirt=new THREE.Color(0x574632), cRock=new THREE.Color(0x6a655c);
+  // these are TINT FACTORS (near 1.0), multiplied with the grass colour map - not absolute colours,
+  // otherwise map * dark vertex colour double-darkens the whole ground to black.
+  const cGrass=new THREE.Color().setRGB(0.90,0.95,0.78), cDry=new THREE.Color().setRGB(1.08,1.02,0.80), cDirt=new THREE.Color().setRGB(0.86,0.70,0.52), cRock=new THREE.Color().setRGB(0.92,0.92,0.88);
   const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), z=pos.getZ(i);
@@ -360,17 +362,19 @@ export function buildWorld(scene,assets,opts={}){
   geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geo.computeVertexNormals();
   const groundMat=mats.ground.clone();
-  groundMat.vertexColors=true; groundMat.color.set(0xffffff); groundMat.roughness=1; groundMat.metalness=0;
-  if(groundMat.map){ groundMat.map=groundMat.map.clone(); groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping; groundMat.map.repeat.set(48,48); groundMat.map.needsUpdate=true; }
-  if(groundMat.normalMap){ groundMat.normalMap=groundMat.normalMap.clone(); groundMat.normalMap.wrapS=groundMat.normalMap.wrapT=THREE.RepeatWrapping; groundMat.normalMap.repeat.set(60,60); groundMat.normalMap.needsUpdate=true; }
+  groundMat.envMapIntensity=0.18;
+  groundMat.roughnessMap=null;  // the grass roughness map is dark -> near-zero roughness -> a wet mirror sheen across the whole field
+  groundMat.vertexColors=true; groundMat.color.setRGB(1.22,1.24,1.02); groundMat.roughness=1; groundMat.metalness=0;
+  if(groundMat.map){ groundMat.map=groundMat.map.clone(); groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping; groundMat.map.repeat.set(70,70); groundMat.map.needsUpdate=true; }
+  if(groundMat.normalMap){ groundMat.normalScale.set(0.35,0.35); groundMat.normalMap=groundMat.normalMap.clone(); groundMat.normalMap.wrapS=groundMat.normalMap.wrapT=THREE.RepeatWrapping; groundMat.normalMap.repeat.set(70,70); groundMat.normalMap.needsUpdate=true; }
   const ground=new THREE.Mesh(geo,groundMat);
   ground.receiveShadow=true; ground.castShadow=false;
   root.add(ground);
 
   // ---------------- roads & paths (draped over the terrain)
   const roadMat=(()=>{
-    const m=mats.ground.clone();
-    m.color.set(0x6f5f49); m.roughness=1; m.metalness=0;
+    const m=mats.dirt.clone();
+    m.color.setRGB(1.25,1.10,0.92); m.roughness=1; m.metalness=0; m.roughnessMap=null;
     if(m.map){ m.map=m.map.clone(); m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping; m.map.repeat.set(1,1); }
     if(m.normalMap){ m.normalMap=m.normalMap.clone(); m.normalMap.wrapS=m.normalMap.wrapT=THREE.RepeatWrapping; }
     m.side=THREE.DoubleSide;
@@ -430,7 +434,7 @@ export function buildWorld(scene,assets,opts={}){
   pmrem.dispose();
   scene.fog=new THREE.Fog(0xd8cdb8,42,Q.fogFar);
 
-  const hemi=new THREE.HemisphereLight(0x9fc4ff,0x6b5a3e,0.75); scene.add(hemi);
+  const hemi=new THREE.HemisphereLight(0xa8c8ff,0x7a6848,1.05); scene.add(hemi);
   const sun=new THREE.DirectionalLight(0xffd7a0,3.4);
   sun.position.set(78,34,44);
   sun.castShadow=Q.shadows;

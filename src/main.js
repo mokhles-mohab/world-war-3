@@ -6,7 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const GradeShader={
-  uniforms:{ tDiffuse:{value:null}, contrast:{value:1.12}, sat:{value:1.1}, lift:{value:0.012}, gain:{value:1.02} },
+  uniforms:{ tDiffuse:{value:null}, contrast:{value:1.05}, sat:{value:1.12}, lift:{value:0.022}, gain:{value:1.03} },
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader:`
     uniform sampler2D tDiffuse; uniform float contrast; uniform float sat; uniform float lift; uniform float gain;
@@ -17,7 +17,7 @@ const GradeShader={
       float l=dot(c,vec3(0.299,0.587,0.114));
       c=mix(vec3(l),c,sat);
       // cool shadows, warm highlights
-      c+=vec3(-0.012,0.0,0.028)*(1.0-l);
+      c+=vec3(-0.006,0.0,0.014)*(1.0-l);
       c+=vec3(0.030,0.012,-0.020)*l;
       c=c*lift+c*gain;
       // gentle vignette
@@ -60,6 +60,7 @@ async function boot(){
   const qs0=new URLSearchParams(location.search);
   if(qs0.get('q')&&QUALITY[qs0.get('q')]) Object.assign(Q,QUALITY[qs0.get('q')]);
   if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
+  if(qs0.get('fx')==='grade'){ Q.bloom=true; window.__gradeOnly=true; }
   if(qs0.get('shot')){ window.__shotAt=parseInt(qs0.get('shot')); window.__wantShot=true; }
   hud=new HUD();
   const canvas=$('gl');
@@ -70,7 +71,7 @@ async function boot(){
   renderer.shadowMap.enabled=Q.shadows;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.15;
+  renderer.toneMappingExposure=1.32;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
 
   scene=new THREE.Scene();
@@ -94,6 +95,7 @@ async function boot(){
   composer=new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene,camera));
   bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.42,0.55,0.86);
+  bloomPass.enabled=!window.__gradeOnly;
   composer.addPass(bloomPass);
   gradePass=new ShaderPass(GradeShader);
   composer.addPass(gradePass);
