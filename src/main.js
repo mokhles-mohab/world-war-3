@@ -118,6 +118,8 @@ async function boot(){
   const startQ=(qs0.get('q')&&QUALITY[qs0.get('q')])?qs0.get('q'):((savedQ&&QUALITY[savedQ])?savedQ:(isMobile?'mid':'high'));
   Object.assign(Q,QUALITY[startQ]);
   if(isMobile){ Q.pixelRatio=Math.min(Q.pixelRatio,1); Q.shadowSize=Math.min(Q.shadowSize,1024); }
+  // verification-only: ?sh=1 forces shadows on so a shadowed frame can be captured at low geometry
+  if(/[?&]sh=1/.test(location.search)){ Q.shadows=true; Q.shadowSize=1024; }
   window.__quality=startQ; window.__mobile=!!isMobile;
   window.__mark('quality:'+startQ);
   if(qs0.get('frames')) window.__maxFrames=parseInt(qs0.get('frames'));
