@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries, deinterleaveGeometry } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, clamp, lerp, rand, randInt, pick, mulberry32 } from './util.js';
 import { Q } from './assets.js';
 
@@ -229,6 +229,23 @@ export function makeBuilding({w=9,d=7,h=3.2,kind='house',rot=0,floors=1,seed=1})
 }
 
 // ---------------------------------------------------------------- instancing helper
+function plainify(g){
+  const attrs=g.attributes;
+  for(const name in attrs){
+    const a=attrs[name];
+    if(!a.isInterleavedBufferAttribute) continue;
+    const n=a.count, size=a.itemSize, arr=new Float32Array(n*size);
+    for(let i=0;i<n;i++){
+      arr[i*size]=a.getX(i);
+      if(size>1) arr[i*size+1]=a.getY(i);
+      if(size>2) arr[i*size+2]=a.getZ(i);
+      if(size>3) arr[i*size+3]=a.getW(i);
+    }
+    g.setAttribute(name,new THREE.BufferAttribute(arr,size));
+  }
+  return g;
+}
+
 function prepModel(gltfScene){
   const parts=[];
   gltfScene.updateMatrixWorld(true);
@@ -238,7 +255,7 @@ function prepModel(gltfScene){
     const mat=o.material;
     if(!byMat.has(mat)) byMat.set(mat,[]);
     let g=o.geometry.clone();
-    try{ deinterleaveGeometry(g); }catch(e){}
+    plainify(g);
     g.applyMatrix4(o.matrixWorld);
     for(const k of Object.keys(g.attributes)) if(!['position','normal','uv'].includes(k)) g.deleteAttribute(k);
     if(!g.index){ const n=g.attributes.position.count; const idx=new Uint32Array(n); for(let i=0;i<n;i++) idx[i]=i; g.setIndex(new THREE.BufferAttribute(idx,1)); }
@@ -411,18 +428,19 @@ export function buildWorld(scene,assets,opts={}){
     scene.background=new THREE.Color(0x8fa6b8);
   }
   pmrem.dispose();
-  scene.fog=new THREE.Fog(0xa9b6bd,55,Q.fogFar);
+  scene.fog=new THREE.Fog(0xd8cdb8,42,Q.fogFar);
 
-  const hemi=new THREE.HemisphereLight(0xcfe0ff,0x5b5445,0.55); scene.add(hemi);
-  const sun=new THREE.DirectionalLight(0xffe6bd,2.6);
-  sun.position.set(46,70,28);
+  const hemi=new THREE.HemisphereLight(0x9fc4ff,0x6b5a3e,0.75); scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffd7a0,3.4);
+  sun.position.set(78,34,44);
   sun.castShadow=Q.shadows;
   sun.shadow.mapSize.set(Q.shadowSize,Q.shadowSize);
   sun.shadow.camera.near=1; sun.shadow.camera.far=180;
   const sc=42; sun.shadow.camera.left=-sc; sun.shadow.camera.right=sc; sun.shadow.camera.top=sc; sun.shadow.camera.bottom=-sc;
   sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.035;
   scene.add(sun); scene.add(sun.target);
-  const fill=new THREE.DirectionalLight(0x9db8d8,0.35); fill.position.set(-40,30,-50); scene.add(fill);
+  const fill=new THREE.DirectionalLight(0x7fa4d8,0.45); fill.position.set(-60,22,-40); scene.add(fill);
+  const rim=new THREE.DirectionalLight(0xffc98a,0.5); rim.position.set(-30,18,60); scene.add(rim);
 
   // ---------------- village
   const buildings=[];
@@ -525,7 +543,7 @@ export function buildWorld(scene,assets,opts={}){
     if(placed.some(p=>Math.hypot(p.x-x,p.z-z)<3.6)) continue;
     const kind=randInt(0,treeKinds.length-1);
     const sc=treeScatters[kind]; if(!sc) continue;
-    sc.add(x,z,rand(0.8,1.5),rand(0,6.28));
+    sc.add(x,z,rand(1.1,2.1),rand(0,6.28));
     placed.push({x,z});
   }
   // hand-placed trees along the street so a street-level view has depth
@@ -534,7 +552,7 @@ export function buildWorld(scene,assets,opts={}){
   for(const [tx,tz] of streetTrees){
     if(blocked(tx,tz,0.5)) continue;
     const kind=randInt(0,treeKinds.length-1), sc=treeScatters[kind];
-    if(sc){ sc.add(tx,tz,rand(1.0,1.5),rand(0,6.28)); placed.push({x:tx,z:tz}); }
+    if(sc){ sc.add(tx,tz,rand(1.3,2.2),rand(0,6.28)); placed.push({x:tx,z:tz}); }
   }
   treeScatters.forEach(sc=>{ if(sc){ sc.count=sc.items.length; sc.finalize(root); } });
 
@@ -625,7 +643,7 @@ export function buildWorld(scene,assets,opts={}){
   function update(dt,camPos){
     // keep the sun shadow frustum around the player
     sun.target.position.set(camPos.x,0,camPos.z);
-    sun.position.set(camPos.x+46,camPos.y+70,camPos.z+28);
+    sun.position.set(camPos.x+78,camPos.y+34,camPos.z+44);
     sun.target.updateMatrixWorld();
   }
 

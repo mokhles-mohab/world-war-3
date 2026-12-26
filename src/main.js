@@ -3,6 +3,28 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const GradeShader={
+  uniforms:{ tDiffuse:{value:null}, contrast:{value:1.12}, sat:{value:1.1}, lift:{value:0.012}, gain:{value:1.02} },
+  vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader:`
+    uniform sampler2D tDiffuse; uniform float contrast; uniform float sat; uniform float lift; uniform float gain;
+    varying vec2 vUv;
+    void main(){
+      vec3 c=texture2D(tDiffuse,vUv).rgb;
+      c=(c-0.5)*contrast+0.5;
+      float l=dot(c,vec3(0.299,0.587,0.114));
+      c=mix(vec3(l),c,sat);
+      // cool shadows, warm highlights
+      c+=vec3(-0.012,0.0,0.028)*(1.0-l);
+      c+=vec3(0.030,0.012,-0.020)*l;
+      c=c*lift+c*gain;
+      // gentle vignette
+      vec2 d=vUv-0.5; float v=1.0-dot(d,d)*0.55; c*=v;
+      gl_FragColor=vec4(c,1.0);
+    }`
+};
 import { loadAll, Q, QUALITY } from './assets.js';
 import { buildWorld, heightAt } from './world.js';
 import { Weapon } from './weapon.js';
@@ -21,7 +43,7 @@ const state={
   bot:false, ads:false, firing:false, paused:false
 };
 
-let renderer,scene,camera,composer,bloomPass,clock;
+let renderer,scene,camera,composer,bloomPass,gradePass,clock;
 let world,weapon,fx,enemies,audio,hud;
 let assets;
 let raycaster=new THREE.Raycaster();
@@ -48,7 +70,7 @@ async function boot(){
   renderer.shadowMap.enabled=Q.shadows;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.05;
+  renderer.toneMappingExposure=1.15;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
 
   scene=new THREE.Scene();
@@ -73,6 +95,8 @@ async function boot(){
   composer.addPass(new RenderPass(scene,camera));
   bloomPass=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.42,0.55,0.86);
   composer.addPass(bloomPass);
+  gradePass=new ShaderPass(GradeShader);
+  composer.addPass(gradePass);
   composer.addPass(new OutputPass());
 
   camera.position.copy(world.playerStart);
@@ -84,6 +108,7 @@ async function boot(){
     let inst=0; world.root.traverse(o=>{ if(o.isInstancedMesh) inst+=o.count; });
     d.textContent='models '+ok+'/'+total+' inst '+inst+' t_assets='+(window.__t.assets||0)+'ms t_world='+(window.__t.world||0)+'ms t_now='+Math.round(performance.now()-T0)+'ms\n'+(window.__errs||[]).slice(0,4).join('\n');
     document.body.appendChild(d);
+    window.__dbgEl=d; window.__dbgTxt='models '+ok+'/'+total+' inst '+inst;
   }
   bindUI();
   addEventListener('resize',onResize);
@@ -426,12 +451,13 @@ function animate(){
   if(fpsTimer>0.5){ hud.fps(Math.round(fpsFrames/fpsTimer)); fpsTimer=0; fpsFrames=0; }
 
   if(Q.bloom) composer.render(); else renderer.render(scene,camera);
-  if(window.__wantShot&&frameCount>=window.__shotAt){
-    window.__wantShot=false;
+  if(window.__dbgEl){ window.__dbgEl.textContent='f'+frameCount+' models '+(window.__dbgTxt||''); }
+  if(window.__wantShot&&frameCount>=window.__shotAt&&(frameCount%2===0)){
     try{
-      const url=renderer.domElement.toDataURL('image/png');
-      const d=document.createElement('div'); d.id='shotdata'; d.textContent=url;
-      document.body.appendChild(d);
+      const url=renderer.domElement.toDataURL('image/jpeg',0.72);
+      let d=document.getElementById('shotdata');
+      if(!d){ d=document.createElement('div'); d.id='shotdata'; d.style.display='none'; document.body.appendChild(d); }
+      d.textContent=url;
     }catch(e){ window.__errs.push('shot fail '+e.message); }
   }
 }
