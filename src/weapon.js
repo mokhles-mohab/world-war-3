@@ -77,10 +77,10 @@ export class Weapon{
   constructor(camera,tex){
     this.camera=camera;
     this.model=buildViewmodel(tex);
-    this.basePos=new V3(0.155,-0.205,-0.46);
-    this.adsPos=new V3(0,-0.095,-0.28);
+    this.basePos=new V3(0.10,-0.19,-0.40);
+    this.adsPos=new V3(0,-0.075,-0.26);
     this.model.position.copy(this.basePos);
-    this.model.scale.setScalar(0.32);
+    this.model.scale.setScalar(0.28);
     camera.add(this.model);
     this.magSize=30; this.mag=30; this.reserve=210;
     this.fireDelay=0.088; this.cool=0; this.reloading=false; this.reloadT=0;
@@ -129,7 +129,7 @@ export class Weapon{
     p.x+=bobX+this.sway.x; p.y+=bobY+this.sway.y; p.z+=this.kickZ*(1-this.ads*0.4);
     if(this.reloading){ const t=1-Math.abs(this.reloadT/1.9-0.5)*2; p.y-=0.13*t; p.z+=0.05*t; }
     this.model.position.copy(p);
-    this.model.rotation.set(-this.kickRot+this.sway.y*1.4,-0.05+(this.ads*-0.02)+this.sway.x*2.2,this.ads*-0.03+this.recoil*0.02);
+    this.model.rotation.set(-this.kickRot+this.sway.y*1.4,0.07+(this.ads*-0.02)+this.sway.x*2.2,this.ads*-0.03+this.recoil*0.02);
     if(this.model.userData.dot) this.model.userData.dot.visible=this.ads>0.6;
     this.model.visible=true;
     this.model.getWorldPosition(this.muzzleWorld);

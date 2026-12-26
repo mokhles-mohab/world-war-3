@@ -311,7 +311,7 @@ export function buildWorld(scene,assets,opts={}){
     {x:-18,z:34,w:7,d:6,h:2.8,rot:1.4,kind:'house'}
   ];
   // ---------------- terrain
-  const SIZE=330, SEG=150;
+  const SIZE=330, SEG=210;
   const geo=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
@@ -323,19 +323,19 @@ export function buildWorld(scene,assets,opts={}){
     pos.setY(i,y);
     const n=normalAt(x,z);
     const slope=1-n.y;
-    let roadBand=Math.abs(z)<5.0?1-Math.abs(z)/5.0:0;
-    roadBand=Math.pow(roadBand,0.55)*0.95;
+    const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+    let roadBand=sm(1-Math.abs(z)/6.0)*0.9;
     for(const L of layout){
       const dx=Math.abs(x-L.x), z0=Math.min(0,L.z), z1=Math.max(0,L.z);
-      if(dx<2.6&&z>z0-1&&z<z1+1){
-        const t=clamp(1-dx/2.6,0,1);
-        roadBand=Math.max(roadBand,0.55+0.4*t);
-      }
+      const dz=z<z0?z0-z:(z>z1?z-z1:0);
+      const d=Math.hypot(dx,dz);
+      const m=sm(1-d/3.6);
+      roadBand=Math.max(roadBand,m*0.85);
     }
-    const macro=fbm(x*0.035+31,z*0.035-17,3);
-    const dirtMix=clamp(slope*3.0+roadBand*1.05+macro*0.35+0.12,0,1);
-    const c=cGrass.clone().lerp(cDry,clamp(macro*0.9+0.35,0,1)).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.3)*2.2,0,1));
-    c.multiplyScalar(0.92+macro*0.16);
+    const macro=fbm(x*0.012+31,z*0.012-17,3)*0.5+0.5;
+    const dirtMix=clamp(slope*2.6+roadBand*0.85+macro*0.12,0,0.92);
+    const c=cGrass.clone().lerp(cDry,clamp(macro*0.55+0.3,0,1)).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.3)*2.2,0,1));
+    c.multiplyScalar(0.95+macro*0.08);
     colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
   }
   geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
@@ -351,7 +351,7 @@ export function buildWorld(scene,assets,opts={}){
   // ---------------- roads & paths (draped over the terrain)
   const roadMat=(()=>{
     const m=mats.ground.clone();
-    m.color.set(0x8a7a63); m.roughness=1; m.metalness=0;
+    m.color.set(0x6f5f49); m.roughness=1; m.metalness=0;
     if(m.map){ m.map=m.map.clone(); m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping; m.map.repeat.set(1,1); }
     if(m.normalMap){ m.normalMap=m.normalMap.clone(); m.normalMap.wrapS=m.normalMap.wrapT=THREE.RepeatWrapping; }
     m.side=THREE.DoubleSide;
@@ -383,8 +383,8 @@ export function buildWorld(scene,assets,opts={}){
   }
   {
     const roadGeos=[];
-    roadGeos.push(roadQuad(-78,0,78,0,5.2));
-    roadGeos.push(roadQuad(0,0,0,52,4.0));
+    roadGeos.push(roadQuad(-78,0,78,0,4.4));
+    roadGeos.push(roadQuad(0,0,0,52,3.4));
     roadGeos.push(roadQuad(0,0,-34,0,4.2));
     for(const L of layout){
       roadGeos.push(roadQuad(L.x,L.z*0.98,L.x,0,2.2));
@@ -508,6 +508,13 @@ export function buildWorld(scene,assets,opts={}){
     const sc=treeScatters[kind]; if(!sc) continue;
     sc.add(x,z,rand(0.8,1.5),rand(0,6.28));
     placed.push({x,z});
+  }
+  // hand-placed trees along the street so a street-level view has depth
+  const streetTrees=[[-34,9.5],[-19,-9.5],[-2,10.5],[6,-10],[19,9],[27,-9.5],[38,10],[-46,-9],[52,8],[60,-9]];
+  for(const [tx,tz] of streetTrees){
+    if(blocked(tx,tz,0.5)) continue;
+    const kind=randInt(0,treeKinds.length-1), sc=treeScatters[kind];
+    if(sc){ sc.add(tx,tz,rand(1.0,1.5),rand(0,6.28)); placed.push({x:tx,z:tz}); }
   }
   treeScatters.forEach(sc=>{ if(sc){ sc.count=sc.items.length; sc.finalize(root); } });
 
