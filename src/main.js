@@ -176,6 +176,9 @@ const settings={sens:1,vol:0.8};
 
 function applyQuality(q){
   Object.assign(Q,QUALITY[q]);
+  // verification-only: ?sh=1 forces shadows on at the chosen geometry budget so a shadowed
+  // frame can be captured in a software renderer that cannot finish q=high
+  if(/[?&]sh=1/.test(location.search)){ Q.shadows=true; Q.shadowSize=1024; }
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.shadowMap.enabled=Q.shadows;
   scene.traverse(o=>{ if(o.isLight&&o.shadow) o.castShadow=Q.shadows; });
