@@ -26,3 +26,12 @@
 
 ## Payload
 6.5 MB total (was 34 MB). glb 5.1 MB, tex 371 KB, sky.jpg 42 KB, vendor 932 KB.
+
+## Weapon assets (CC0, downloaded 2026-12-26)
+- `assets/weapon/arms.opt.glb` - "WRAD ARMS" first-person viewmodel arms, IK-rigged, from
+  https://github.com/wwwriks/wrad-arms (repo licence: CC0-1.0). No animations, 3.5k verts,
+  one 512 albedo texture. Original 456 KB -> 38 KB after meshopt + webp 256.
+- `assets/weapon/rifle.opt.glb` - "Low Poly FPS Rifle and Hands" from
+  https://opengameart.org/content/low-poly-fps-rifle-and-hands (licence field: CC0).
+  Original 57 KB -> 15 KB after meshopt + webp 256.
+Both are public domain, no attribution required. Recorded here so the licence claim is checkable.
