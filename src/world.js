@@ -42,6 +42,7 @@ export function makeMaterials(tex){
     roof: mk('rock',{rough:.92,color:0x8b8f93}),
     tile: mk('paving',{rough:.85,color:0x7a6a5e}),
     ground: mk('ground',{rough:1}),
+    dirt: mk('ground',{rough:1}),
     glass: new THREE.MeshStandardMaterial({color:0x0d1418,roughness:.08,metalness:.1,transparent:true,opacity:.55,envMapIntensity:1.4}),
     dark: new THREE.MeshStandardMaterial({color:0x1b1f22,roughness:.7,metalness:.3}),
     black: new THREE.MeshStandardMaterial({color:0x0a0c0d,roughness:.9})
@@ -353,6 +354,7 @@ export function buildWorld(scene,assets,opts={}){
     m.color.set(0x8a7a63); m.roughness=1; m.metalness=0;
     if(m.map){ m.map=m.map.clone(); m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping; m.map.repeat.set(1,1); }
     if(m.normalMap){ m.normalMap=m.normalMap.clone(); m.normalMap.wrapS=m.normalMap.wrapT=THREE.RepeatWrapping; }
+    m.side=THREE.DoubleSide;
     m.polygonOffset=true; m.polygonOffsetFactor=-2; m.polygonOffsetUnits=-2;
     return m;
   })();
@@ -374,6 +376,9 @@ export function buildWorld(scene,assets,opts={}){
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     g.setIndex(idx); g.computeVertexNormals();
+    const nrm=g.attributes.normal;
+    for(let i=0;i<nrm.count;i++) nrm.setXYZ(i,0,1,0);
+    nrm.needsUpdate=true;
     return g;
   }
   {
