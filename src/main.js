@@ -556,6 +556,8 @@ function animate(){
     const inf=renderer.info;
     window.__calls=inf.render.calls; window.__tris=inf.render.triangles; window.__texs=inf.memory.textures;
     window.__fps=fpsTimer>0?fpsFrames/fpsTimer:(window.__fps||0);
+    // repaint the overlay from inside the frame loop: setInterval starves while the main thread is blocked
+    if((frameCount%30)===0&&window.__statsEl&&window.__statsEl.style.display!=='none'&&window.__statsPaint) window.__statsPaint();
   }catch(e){}
   if(window.__dbgEl){ window.__dbgEl.textContent='f'+frameCount+' models '+(window.__dbgTxt||''); }
   if(window.__wantShot&&frameCount>=window.__shotAt&&(frameCount%2===0)){
