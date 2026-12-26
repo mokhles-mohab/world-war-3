@@ -22,6 +22,33 @@ export function normalAt(x,z){
   return new V3(hL-hR,2*e,hD-hU).normalize();
 }
 
+// procedural ground detail: blotches of soil and blade speckle, mid-grey so multiplying it in
+// shifts brightness without tinting the terrain colour
+function detailTexture(){
+  const S=256, c=document.createElement('canvas'); c.width=c.height=S;
+  const g=c.getContext('2d');
+  g.fillStyle='#8c8c8c'; g.fillRect(0,0,S,S);
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  for(let i=0;i<2600;i++){
+    const x=Math.random()*S, y=Math.random()*S, r=rnd(1.2,7);
+    const v=Math.floor(rnd(70,175));
+    g.fillStyle='rgba('+v+','+v+','+v+','+rnd(0.06,0.22).toFixed(2)+')';
+    g.beginPath(); g.arc(x,y,r,0,6.2832); g.fill();
+  }
+  // short blades / stalks, the thing that reads at arm's length
+  for(let i=0;i<900;i++){
+    const x=Math.random()*S, y=Math.random()*S, h=rnd(2,6), lean=rnd(-2,2);
+    const v=Math.floor(rnd(95,190));
+    g.strokeStyle='rgba('+v+','+v+','+v+','+rnd(0.10,0.30).toFixed(2)+')';
+    g.lineWidth=rnd(0.6,1.4);
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x+lean,y-h); g.stroke();
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=4;
+  return t;
+}
+
 // ---------------------------------------------------------------- materials
 export function makeMaterials(tex){
   const mk=(base,{rough=1,metal=0,color=0xffffff,repeat=1,normalScale=1}={})=>{
@@ -364,9 +391,26 @@ export function buildWorld(scene,assets,opts={}){
   const groundMat=mats.ground.clone();
   groundMat.envMapIntensity=0.18;
   groundMat.roughnessMap=null;  // the grass roughness map is dark -> near-zero roughness -> a wet mirror sheen across the whole field
-  groundMat.vertexColors=true; groundMat.color.setRGB(1.22,1.24,1.02); groundMat.roughness=1; groundMat.metalness=0;
+  groundMat.vertexColors=true; groundMat.color.setRGB(1.02,1.05,0.86); groundMat.roughness=1; groundMat.metalness=0;
   if(groundMat.map){ groundMat.map=groundMat.map.clone(); groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping; groundMat.map.repeat.set(70,70); groundMat.map.needsUpdate=true; }
   if(groundMat.normalMap){ groundMat.normalScale.set(0.35,0.35); groundMat.normalMap=groundMat.normalMap.clone(); groundMat.normalMap.wrapS=groundMat.normalMap.wrapT=THREE.RepeatWrapping; groundMat.normalMap.repeat.set(70,70); groundMat.normalMap.needsUpdate=true; }
+  // a second, much tighter detail layer multiplied into the grass so the ground has texture under the
+  // player's feet instead of flat colour and an obvious 70x70 tile
+  const detTex=detailTexture();
+  groundMat.onBeforeCompile=(sh)=>{
+    sh.uniforms.detailMap={value:detTex};
+    sh.uniforms.detailScale={value:52.0};
+    sh.fragmentShader='uniform sampler2D detailMap;\nuniform float detailScale;\n'+sh.fragmentShader
+      .replace('#include <map_fragment>',`#include <map_fragment>
+      {
+        vec2 duv=vMapUv*detailScale;
+        float d1=texture2D(detailMap,duv).r;
+        float d2=texture2D(detailMap,duv*2.9+vec2(0.37,0.71)).g;
+        float d=mix(d1,d2,0.45);
+        diffuseColor.rgb*=mix(1.0,d*1.7,0.5);
+      }`);
+  };
+  groundMat.customProgramCacheKey=()=>'ground-detail-1';
   const ground=new THREE.Mesh(geo,groundMat);
   ground.receiveShadow=true; ground.castShadow=false;
   root.add(ground);
