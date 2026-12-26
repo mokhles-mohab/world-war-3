@@ -12,6 +12,7 @@ export function heightAt(x,z){
   const flat=THREE.MathUtils.smoothstep(d,30,86);
   let h=(fbm(x*0.0075+11,z*0.0075-4,4)*8.5 + fbm(x*0.028,z*0.028,3)*1.5)*flat;
   h+=fbm(x*0.0022+3,z*0.0022+7,3)*26*Math.pow(THREE.MathUtils.smoothstep(d,74,160),2);
+  h+=fbm(x*0.055+21,z*0.055-9,2)*0.55;
   h-=1.2*(1-flat);
   return h;
 }
@@ -293,6 +294,21 @@ export function buildWorld(scene,assets,opts={}){
   const prep={};
   for(const k in models){ if(models[k]) prep[k]=prepModel(models[k].scene); }
 
+  const layout=[
+    {x:-27,z:13,w:10,d:7.5,h:3.3,rot:0.12,kind:'house'},
+    {x:-9,z:14,w:9,d:7,h:3.2,rot:-0.08,kind:'house'},
+    {x:10,z:12.5,w:11,d:8,h:3.4,rot:0.05,kind:'house'},
+    {x:30,z:15,w:17,d:11,h:5.2,rot:0.02,kind:'warehouse'},
+    {x:-25,z:-13,w:9.5,d:7,h:3.3,rot:3.05,kind:'house'},
+    {x:-5,z:-12.5,w:10,d:7.5,h:3.2,rot:3.18,kind:'house'},
+    {x:15,z:-13.5,w:9,d:7,h:3.1,rot:2.98,kind:'house'},
+    {x:33,z:-12,w:9,d:7,h:3.0,rot:2.9,kind:'ruin'},
+    {x:-44,z:3,w:6.5,d:5.5,h:2.9,rot:1.6,kind:'house'},
+    {x:2,z:31,w:9,d:7,h:3.2,rot:1.62,kind:'house'},
+    {x:-40,z:-31,w:15,d:10,h:4.8,rot:0.7,kind:'warehouse'},
+    {x:46,z:33,w:8,d:6.5,h:3.0,rot:2.2,kind:'ruin'},
+    {x:-18,z:34,w:7,d:6,h:2.8,rot:1.4,kind:'house'}
+  ];
   // ---------------- terrain
   const SIZE=330, SEG=150;
   const geo=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);
@@ -306,20 +322,74 @@ export function buildWorld(scene,assets,opts={}){
     pos.setY(i,y);
     const n=normalAt(x,z);
     const slope=1-n.y;
-    const roadBand=Math.abs(z)<5.5?1-Math.abs(z)/5.5:0;
-    const dirtMix=clamp(slope*3.2+roadBand*0.85+fbm(x*0.09,z*0.09,2)*0.18,0,1);
-    const c=cGrass.clone().lerp(cDry,fbm(x*0.02+5,z*0.02,3)*0.5+0.3).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.35)*2.4,0,1));
+    let roadBand=Math.abs(z)<5.0?1-Math.abs(z)/5.0:0;
+    roadBand=Math.pow(roadBand,0.55)*0.95;
+    for(const L of layout){
+      const dx=Math.abs(x-L.x), z0=Math.min(0,L.z), z1=Math.max(0,L.z);
+      if(dx<2.6&&z>z0-1&&z<z1+1){
+        const t=clamp(1-dx/2.6,0,1);
+        roadBand=Math.max(roadBand,0.55+0.4*t);
+      }
+    }
+    const macro=fbm(x*0.035+31,z*0.035-17,3);
+    const dirtMix=clamp(slope*3.0+roadBand*1.05+macro*0.22,0,1);
+    const c=cGrass.clone().lerp(cDry,clamp(macro*0.9+0.35,0,1)).lerp(cDirt,clamp(dirtMix,0,1)).lerp(cRock,clamp((slope-0.3)*2.2,0,1));
+    c.multiplyScalar(0.92+macro*0.16);
     colors[i*3]=c.r; colors[i*3+1]=c.g; colors[i*3+2]=c.b;
   }
   geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
   geo.computeVertexNormals();
   const groundMat=mats.ground.clone();
   groundMat.vertexColors=true; groundMat.color.set(0xffffff); groundMat.roughness=1; groundMat.metalness=0;
-  if(groundMat.map){ groundMat.map=groundMat.map.clone(); groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping; groundMat.map.repeat.set(60,60); groundMat.map.needsUpdate=true; }
+  if(groundMat.map){ groundMat.map=groundMat.map.clone(); groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping; groundMat.map.repeat.set(48,48); groundMat.map.needsUpdate=true; }
   if(groundMat.normalMap){ groundMat.normalMap=groundMat.normalMap.clone(); groundMat.normalMap.wrapS=groundMat.normalMap.wrapT=THREE.RepeatWrapping; groundMat.normalMap.repeat.set(60,60); groundMat.normalMap.needsUpdate=true; }
   const ground=new THREE.Mesh(geo,groundMat);
   ground.receiveShadow=true; ground.castShadow=false;
   root.add(ground);
+
+  // ---------------- roads & paths (draped over the terrain)
+  const roadMat=(()=>{
+    const m=mats.ground.clone();
+    m.color.set(0x8a7a63); m.roughness=1; m.metalness=0;
+    if(m.map){ m.map=m.map.clone(); m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping; m.map.repeat.set(1,1); }
+    if(m.normalMap){ m.normalMap=m.normalMap.clone(); m.normalMap.wrapS=m.normalMap.wrapT=THREE.RepeatWrapping; }
+    m.polygonOffset=true; m.polygonOffsetFactor=-2; m.polygonOffsetUnits=-2;
+    return m;
+  })();
+  function roadQuad(x1,z1,x2,z2,width){
+    const dx=x2-x1, dz=z2-z1, len=Math.hypot(dx,dz);
+    const nx=-dz/len, nz=dx/len;
+    const segs=Math.max(2,Math.ceil(len/2.5));
+    const pos=[],uv=[],idx=[];
+    for(let i=0;i<=segs;i++){
+      const t=i/segs, cx=x1+dx*t, cz=z1+dz*t;
+      for(const sgn of [-1,1]){
+        const px=cx+nx*sgn*width/2, pz=cz+nz*sgn*width/2;
+        pos.push(px,heightAt(px,pz)+0.035,pz);
+        uv.push(t*len/3.2, sgn>0?1:0);
+      }
+      if(i<segs){ const a=i*2; idx.push(a,a+1,a+2,a+1,a+3,a+2); }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  {
+    const roadGeos=[];
+    roadGeos.push(roadQuad(-78,0,78,0,5.2));
+    roadGeos.push(roadQuad(0,0,0,52,4.0));
+    roadGeos.push(roadQuad(0,0,-34,0,4.2));
+    for(const L of layout){
+      roadGeos.push(roadQuad(L.x,L.z*0.98,L.x,0,2.2));
+    }
+    const merged=mergeGeometries(roadGeos,false);
+    const roadMesh=new THREE.Mesh(merged,roadMat);
+    roadMesh.receiveShadow=true; roadMesh.renderOrder=1;
+    root.add(roadMesh);
+    roadGeos.forEach(g=>g.dispose());
+  }
 
   // ---------------- sky + lights
   const pmrem=new THREE.PMREMGenerator(opts.renderer);
@@ -348,21 +418,6 @@ export function buildWorld(scene,assets,opts={}){
   const fill=new THREE.DirectionalLight(0x9db8d8,0.35); fill.position.set(-40,30,-50); scene.add(fill);
 
   // ---------------- village
-  const layout=[
-    {x:-27,z:13,w:10,d:7.5,h:3.3,rot:0.12,kind:'house'},
-    {x:-9,z:14,w:9,d:7,h:3.2,rot:-0.08,kind:'house'},
-    {x:10,z:12.5,w:11,d:8,h:3.4,rot:0.05,kind:'house'},
-    {x:30,z:15,w:17,d:11,h:5.2,rot:0.02,kind:'warehouse'},
-    {x:-25,z:-13,w:9.5,d:7,h:3.3,rot:3.05,kind:'house'},
-    {x:-5,z:-12.5,w:10,d:7.5,h:3.2,rot:3.18,kind:'house'},
-    {x:15,z:-13.5,w:9,d:7,h:3.1,rot:2.98,kind:'house'},
-    {x:33,z:-12,w:9,d:7,h:3.0,rot:2.9,kind:'ruin'},
-    {x:-44,z:3,w:6.5,d:5.5,h:2.9,rot:1.6,kind:'house'},
-    {x:2,z:31,w:9,d:7,h:3.2,rot:1.62,kind:'house'},
-    {x:-40,z:-31,w:15,d:10,h:4.8,rot:0.7,kind:'warehouse'},
-    {x:46,z:33,w:8,d:6.5,h:3.0,rot:2.2,kind:'ruin'},
-    {x:-18,z:34,w:7,d:6,h:2.8,rot:1.4,kind:'house'}
-  ];
   const buildings=[];
   let bseed=7;
   for(const L of layout){
@@ -440,10 +495,10 @@ export function buildWorld(scene,assets,opts={}){
   let tries=0;
   while(placed.length<Q.trees && tries<Q.trees*30){
     tries++;
-    const a=rand(0,Math.PI*2), r=rand(14,148);
+    const a=rand(0,Math.PI*2), r=rand(7,150);
     const x=Math.cos(a)*r, z=Math.sin(a)*r;
-    if(blocked(x,z,3)) continue;
-    if(placed.some(p=>Math.hypot(p.x-x,p.z-z)<4.5)) continue;
+    if(blocked(x,z,1.2)) continue;
+    if(placed.some(p=>Math.hypot(p.x-x,p.z-z)<3.6)) continue;
     const kind=randInt(0,treeKinds.length-1);
     const sc=treeScatters[kind]; if(!sc) continue;
     sc.add(x,z,rand(0.8,1.5),rand(0,6.28));
@@ -453,10 +508,10 @@ export function buildWorld(scene,assets,opts={}){
 
   const bushKinds=['shrub_01','fern_02','nettle_plant'];
   const bushScatters=bushKinds.map(k=>prep[k]?new Scatter(prep[k],0):null);
-  for(let i=0;i<260;i++){
-    const a=rand(0,Math.PI*2), r=rand(8,120);
+  for(let i=0;i<340;i++){
+    const a=rand(0,Math.PI*2), r=rand(4,130);
     const x=Math.cos(a)*r, z=Math.sin(a)*r;
-    if(blocked(x,z,0.5)) continue;
+    if(blocked(x,z,0.2)) continue;
     const k=randInt(0,2), sc=bushScatters[k]; if(!sc) continue;
     sc.add(x,z,rand(.7,1.4),rand(0,6.28));
   }
@@ -465,10 +520,10 @@ export function buildWorld(scene,assets,opts={}){
   if(prep.grass_medium_01){
     const gs=new Scatter(prep.grass_medium_01,0);
     for(let i=0;i<Q.grass;i++){
-      const a=rand(0,Math.PI*2), r=rand(4,90);
+      const a=rand(0,Math.PI*2), r=rand(2,95);
       const x=Math.cos(a)*r, z=Math.sin(a)*r;
       if(blocked(x,z,-0.5)) continue;
-      gs.add(x,z,rand(.7,1.6),rand(0,6.28));
+      gs.add(x,z,rand(.9,2.0),rand(0,6.28));
     }
     gs.count=gs.items.length; gs.finalize(root);
   }

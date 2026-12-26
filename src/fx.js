@@ -66,9 +66,9 @@ export class FX{
   flashAt(pos,scale=1){
     this.muzzle.position.copy(pos); this.muzzle.visible=true;
     this.muzzle.material.rotation=rand(0,6.28);
-    this.muzzle.scale.setScalar(rand(.12,.18)*scale);
+    this.muzzle.scale.setScalar(rand(.085,.13)*scale);
     this.muzzle.userData.t=0.055;
-    this.muzzleLight.position.copy(pos); this.muzzleLight.intensity=3.2*scale;
+    this.muzzleLight.position.copy(pos); this.muzzleLight.intensity=2.0*scale;
   }
 
   tracer(from,to,color=0xffd9a0){

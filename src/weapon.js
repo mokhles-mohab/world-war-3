@@ -7,9 +7,9 @@ function mat(opts){ return new THREE.MeshStandardMaterial(Object.assign({roughne
 
 export function buildViewmodel(tex){
   const g=new THREE.Group();
-  const metal=mat({color:0x4a5158,metalness:.85,roughness:.45,envMapIntensity:1.2,map:tex.metal3?.color||null,normalMap:tex.metal3?.normal||null});
-  const poly=mat({color:0x24282c,metalness:.25,roughness:.72,envMapIntensity:1});
-  const steel=mat({color:0x6a7076,metalness:1,roughness:.32,envMapIntensity:1.2});
+  const metal=mat({color:0x707880,metalness:.62,roughness:.42,envMapIntensity:1.6,map:tex.metal3?.color||null,normalMap:tex.metal3?.normal||null});
+  const poly=mat({color:0x2f3439,metalness:.15,roughness:.78,envMapIntensity:1.1});
+  const steel=mat({color:0x9aa3aa,metalness:.9,roughness:.3,envMapIntensity:1.6});
   const tan=mat({color:0x6b5b43,metalness:.2,roughness:.8});
   const glove=mat({color:0x24211d,metalness:.05,roughness:.92});
   const skin=mat({color:0x8a6a4e,metalness:0,roughness:.85});
@@ -60,10 +60,10 @@ export function buildViewmodel(tex){
   box(0.012,0.012,0.05,steel,0.045,0.02,0.06);
 
   // ---- hands (gloved)
-  const handR=new THREE.Mesh(new THREE.CapsuleGeometry(0.035,0.09,4,8),glove);
-  handR.position.set(0.005,-0.14,0.115); handR.rotation.set(-0.5,0,0.1); g.add(handR);
-  const handL=new THREE.Mesh(new THREE.CapsuleGeometry(0.038,0.10,4,8),glove);
-  handL.position.set(-0.005,-0.075,-0.36); handL.rotation.set(0.15,0,1.45); g.add(handL);
+  const handR=new THREE.Mesh(new THREE.CapsuleGeometry(0.045,0.10,4,8),glove);
+  handR.position.set(0.012,-0.135,0.115); handR.rotation.set(-0.5,0,0.1); g.add(handR);
+  const handL=new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.11,4,8),glove);
+  handL.position.set(-0.008,-0.065,-0.36); handL.rotation.set(0.15,0,1.45); g.add(handL);
   const armL=new THREE.Mesh(new THREE.CapsuleGeometry(0.03,0.20,4,8),skin);
   armL.position.set(-0.075,-0.115,-0.26); armL.rotation.set(1.2,0,0.3); g.add(armL);
   const armR=new THREE.Mesh(new THREE.CapsuleGeometry(0.03,0.18,4,8),skin);
@@ -77,10 +77,10 @@ export class Weapon{
   constructor(camera,tex){
     this.camera=camera;
     this.model=buildViewmodel(tex);
-    this.basePos=new V3(0.135,-0.165,-0.52);
-    this.adsPos=new V3(0,-0.085,-0.30);
+    this.basePos=new V3(0.155,-0.205,-0.46);
+    this.adsPos=new V3(0,-0.095,-0.28);
     this.model.position.copy(this.basePos);
-    this.model.scale.setScalar(0.44);
+    this.model.scale.setScalar(0.32);
     camera.add(this.model);
     this.magSize=30; this.mag=30; this.reserve=210;
     this.fireDelay=0.088; this.cool=0; this.reloading=false; this.reloadT=0;

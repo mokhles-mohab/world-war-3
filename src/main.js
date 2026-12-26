@@ -75,6 +75,16 @@ async function boot(){
   const qs=new URLSearchParams(location.search);
   if(qs.has('bot')){ state.bot=true; hud.bot(true); }
   if(qs.has('auto')){ setTimeout(()=>startGame(),400); }
+  if(qs.has('demo')){
+    setTimeout(()=>{
+      startGame(); state.bot=false;
+      enemies.clear();
+      const p=new V3(camera.position.x-1.5,0,camera.position.z-6);
+      p.y=world.heightAt(p.x,p.z);
+      const e=enemies.spawn(p,{wave:1});
+      if(e){ e.state='idle'; e.speed=0; e.root.rotation.y=Math.PI; }
+    },600);
+  }
   const best=localStorage.getItem('ww3.best');
   if(best) $('start-best').textContent='أفضل نتيجة: '+ar(best);
   animate();
