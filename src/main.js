@@ -184,7 +184,7 @@ function startGame(){
   camera.position.copy(world.playerStart); camYaw=0; camPitch=0;
   if(isTouch) $('touch').classList.remove('hidden');
   startWave(1);
-  try{ document.body.requestPointerLock && !isTouch && document.body.requestPointerLock(); }catch(e){}
+  try{ if(document.body.requestPointerLock && !isTouch){ const _p=document.body.requestPointerLock(); if(_p&&_p.catch)_p.catch(()=>{}); } }catch(e){}
 }
 
 function startWave(n){
@@ -219,7 +219,7 @@ function bindControls(){
   const canvas=renderer.domElement;
   canvas.addEventListener('mousedown',e=>{
     if(state.mode!=='playing') return;
-    if(!document.pointerLockElement && !isTouch){ document.body.requestPointerLock(); }
+    if(!document.pointerLockElement && !isTouch){ try{ const _p=document.body.requestPointerLock(); if(_p&&_p.catch)_p.catch(()=>{}); }catch(e){} }
     if(e.button===0) state.firing=true;
     if(e.button===2) state.ads=true;
   });
